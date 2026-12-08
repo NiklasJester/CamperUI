@@ -2,10 +2,12 @@
 #define UI_MAIN_H
 
 #include <lvgl.h>
+#include "board_config.h"
+#include "ui_layout_metrics.h"
 #include "system_state.h"
 #include "ui_mdi_icons.h"
 #include "ui_fonts.h"
-#define CAMPERUI_VERSION "V1.9.2"
+#define CAMPERUI_VERSION "V1.10.0-test.1"
 
 #if !LV_MEM_CUSTOM && LV_MEM_SIZE < (512U * 1024U)
 #error "CamperUI needs config/lv_conf.h: copy it to Arduino/libraries/lv_conf.h (LV_MEM_SIZE >= 512 KiB)."
@@ -58,6 +60,28 @@ static inline lv_color_t ui_theme_btn_active_text() { return lv_color_hex(state.
 static inline uint8_t ui_radius_card() { return state.theme.radius_card; }
 static inline uint8_t ui_radius_button() { return state.theme.radius_button; }
 static inline uint8_t ui_border_width() { return state.theme.border_width; }
+
+// Refined surface & HA-style soft-tint helpers (clean flat colors for RGB565 displays)
+static inline lv_color_t ui_theme_bar_bg() {
+    return state.dark_mode
+        ? lv_color_mix(ui_theme_card(), ui_theme_bg(), 180)
+        : ui_theme_card();
+}
+static inline lv_color_t ui_theme_tinted_bg(lv_color_t accent, uint8_t mix_dark = 72, uint8_t mix_light = 44) {
+    return lv_color_mix(accent, ui_theme_card(), state.dark_mode ? mix_dark : mix_light);
+}
+static inline void ui_apply_card_surface(lv_obj_t *obj, lv_style_selector_t selector = 0) {
+    if (!obj) return;
+    lv_obj_set_style_bg_color(obj, ui_theme_card(), selector);
+    lv_obj_set_style_bg_grad_dir(obj, LV_GRAD_DIR_NONE, selector);
+}
+static inline void ui_apply_soft_active_surface(lv_obj_t *obj, lv_color_t accent, lv_style_selector_t selector = 0) {
+    if (!obj) return;
+    lv_obj_set_style_bg_color(obj, ui_theme_tinted_bg(accent, 72, 46), selector);
+    lv_obj_set_style_bg_grad_dir(obj, LV_GRAD_DIR_NONE, selector);
+    lv_obj_set_style_border_color(obj, accent, selector);
+    lv_obj_set_style_border_width(obj, ui_border_width() < 2 ? 2 : ui_border_width(), selector);
+}
 
 // Avoid reallocating text and invalidating a label when its display is unchanged.
 static inline void ui_label_set_text_if_changed(lv_obj_t *lbl, const char *text) {

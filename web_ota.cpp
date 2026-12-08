@@ -7,7 +7,7 @@
 #include <ESPmDNS.h>
 #include <HWCDC.h>
 #include <Wire.h>
-#include "WS_CH32_IO.h"
+#include "board_hal.h"
 
 #include "debug_log.h"
 #include "web_terminal_html.h"
@@ -17,8 +17,7 @@
 extern TwoWire Wire;
 
 static void web_ota_restore_backlight() {
-    uint8_t pwm = ui_screensaver_brightness_to_pwm(state.display_brightness);
-    WS_CH32_IO::setPwm(Wire, pwm);
+    board_backlight_set_brightness(state.display_brightness);
 }
 
 static WebServer server(80);
@@ -347,7 +346,8 @@ void web_ota_init() {
         snprintf(uptime_buf, sizeof(uptime_buf), "%02u:%02u:%02u", (unsigned)h, (unsigned)m, (unsigned)s);
 
         String json = "{";
-        json += "\"version\":\"" + String(CAMPERUI_VERSION) + "\",";
+        json += "\"version\":\"" + String(CAMPERUI_VERSION) + " (" + String(BOARD_ID) + ")\",";
+        json += "\"board\":\"" + String(BOARD_ID) + "\",";
         json += "\"uptime\":\"" + String(uptime_buf) + "\",";
         json += "\"heap_free\":" + String(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)) + ",";
         json += "\"heap_max\":" + String(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)) + ",";

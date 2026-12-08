@@ -277,9 +277,11 @@ void ui_build_temps(lv_obj_t *parent) {
     // 2. Chart Card (y = 134, h = 224px, w = 440px)
     // Scale labels & time range dropdown on top, full-width chart below.
     // ==========================================
+    const lv_coord_t cw = UiLayout::content_width; // 440 (4") / 760 (7")
+    const lv_coord_t chart_w = cw - 54;            // 386 (4") / 706 (7")
     chart_card = lv_obj_create(parent);
     lv_obj_set_pos(chart_card, 0, 134);
-    lv_obj_set_size(chart_card, 440, 224);
+    lv_obj_set_size(chart_card, cw, 224);
     ui_chart_card_style(chart_card);
 
     // Scale header labels
@@ -327,10 +329,10 @@ void ui_build_temps(lv_obj_t *parent) {
     lv_obj_set_style_radius(list, ui_radius_button(), 0);
     lv_obj_add_event_cb(dd_win, dd_win_event_cb, LV_EVENT_VALUE_CHANGED, nullptr);
 
-    // Full-Width Line Chart (w = 386, h = 156)
+    // Full-Width Line Chart
     chart = lv_chart_create(chart_card);
     lv_obj_set_pos(chart, 44, 34);
-    lv_obj_set_size(chart, 386, 156);
+    lv_obj_set_size(chart, chart_w, 156);
     lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
     lv_chart_set_point_count(chart, CHART_POINTS);
     lv_chart_set_axis_tick(chart, LV_CHART_AXIS_PRIMARY_Y, 5, 0, 4, 1, true, 42);
@@ -396,7 +398,40 @@ void ui_update_temps_tab(void) {
         last_layout_c2 = state.temps_custom_sensor[1];
         for (int i = 0; i < 4; ++i) last_card_hum_mode[i] = -1;
 
-        if (custom_count == 0) {
+        const lv_coord_t cw = UiLayout::content_width; // 440 (4") / 760 (7")
+        const lv_coord_t chart_w = cw - 54;            // 386 (4") / 706 (7")
+        const lv_coord_t axis_mid_x = 44 + chart_w / 2 - 22;
+        const lv_coord_t axis_now_x = cw - 50;
+
+        if (UiLayout::is_widescreen) {
+            // Widescreen 7" (760px): all active sensor cards (2, 3, or 4) fit in one single top row!
+            // That gives the temperature history chart the full 706x222px canvas below.
+            int active_ids[4];
+            int total_cards = 0;
+            active_ids[total_cards++] = 0;
+            active_ids[total_cards++] = 1;
+            if (c1_active) active_ids[total_cards++] = 2;
+            if (c2_active) active_ids[total_cards++] = 3;
+
+            for (int i = 0; i < 4; ++i) lv_obj_add_flag(cards[i], LV_OBJ_FLAG_HIDDEN);
+            const lv_coord_t gap = 8;
+            const lv_coord_t card_w = (cw - (total_cards - 1) * gap) / total_cards;
+            for (int slot = 0; slot < total_cards; ++slot) {
+                int id = active_ids[slot];
+                lv_obj_clear_flag(cards[id], LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_pos(cards[id], slot * (card_w + gap), 0);
+                lv_obj_set_size(cards[id], card_w, 60);
+                lv_obj_set_width(lbl_names[id], card_w > 220 ? 150 : 96);
+            }
+
+            lv_obj_set_pos(chart_card, 0, 68);
+            lv_obj_set_size(chart_card, cw, 290);
+            lv_obj_set_pos(chart, 44, 34);
+            lv_obj_set_size(chart, chart_w, 222);
+            if (lbl_axis_start) lv_obj_set_pos(lbl_axis_start, 44, 264);
+            if (lbl_axis_mid)   lv_obj_set_pos(lbl_axis_mid, axis_mid_x, 264);
+            if (lbl_axis_now)   lv_obj_set_pos(lbl_axis_now, axis_now_x, 264);
+        } else if (custom_count == 0) {
             // Only 2 cards: Outdoor and Indoor side-by-side
             lv_obj_clear_flag(cards[0], LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_pos(cards[0], 0, 0);

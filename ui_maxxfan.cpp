@@ -96,9 +96,11 @@ void ui_update_maxxfan() {
     show(lid_btn, !s.valid || mode != 2);
     if (mode != last_maxxfan_mode) {
         last_maxxfan_mode = mode;
-        lv_obj_set_pos(lid_btn, mode == 1 ? 236 : 0, mode == 0 ? 96 : 194);
-        lv_obj_set_width(lid_btn, mode == 1 ? 228 : 464);
-        lv_obj_set_pos(lid_image, 162, mode == 1 ? 276 : 194);
+        const int cw = UiLayout::compact_width;
+        const int half_w = (cw - 8) / 2;
+        lv_obj_set_pos(lid_btn, mode == 1 ? (half_w + 8) : 0, mode == 0 ? 96 : 194);
+        lv_obj_set_width(lid_btn, mode == 1 ? half_w : cw);
+        lv_obj_set_pos(lid_image, (cw - 140) / 2, mode == 1 ? 276 : 194);
         lv_obj_set_y(info, mode == 1 ? 338 : 292);
     }
     enable(lid_btn, ready && !s.automatic); enable(direction_btn, ready && mode == 1);
@@ -139,17 +141,21 @@ void ui_build_maxxfan(lv_obj_t *parent) {
     root = parent; lv_obj_set_style_pad_all(parent, 8, 0);
     lv_obj_set_style_bg_color(parent, ui_theme_bg(), 0); lv_obj_set_style_bg_opa(parent, LV_OPA_COVER, 0);
     lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
+    const int cw = UiLayout::compact_width; // 464 (4") / 784 (7")
+    const int mode_gap = 7;
+    const int mode_w = (cw - 2 * mode_gap) / 3;
+    const int half_w = (cw - 8) / 2;
     const char *names[] = {"Aus", "Manuell", "Auto"};
-    for (int i = 0; i < 3; ++i) modes[i] = button(parent, names[i], i * 157, 0, 150, 72, i);
+    for (int i = 0; i < 3; ++i) modes[i] = button(parent, names[i], i * (mode_w + mode_gap), 0, mode_w, 72, i);
     adjust = lv_obj_create(parent); lv_obj_remove_style_all(adjust);
-    lv_obj_set_pos(adjust, 0, 96); lv_obj_set_size(adjust, 464, 74); lv_obj_clear_flag(adjust, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_pos(adjust, 0, 96); lv_obj_set_size(adjust, cw, 74); lv_obj_clear_flag(adjust, LV_OBJ_FLAG_SCROLLABLE);
     minus_btn = button(adjust, LV_SYMBOL_MINUS, 24, 0, 80, 72, 3, &lbl_minus_icon);
-    plus_btn = button(adjust, LV_SYMBOL_PLUS, 360, 0, 80, 72, 4, &lbl_plus_icon);
+    plus_btn = button(adjust, LV_SYMBOL_PLUS, cw - 104, 0, 80, 72, 4, &lbl_plus_icon);
     number_label = label(adjust, "--", &lv_font_montserrat_32); lv_obj_align(number_label, LV_ALIGN_CENTER, 0, 0);
-    direction_btn = button(parent, "Richtung", 0, 194, 228, 76, 6, &direction_text);
-    lid_btn = button(parent, "Dachhaube", 236, 194, 228, 76, 5, &lid_text);
+    direction_btn = button(parent, "Richtung", 0, 194, half_w, 76, 6, &direction_text);
+    lid_btn = button(parent, "Dachhaube", half_w + 8, 194, half_w, 76, 5, &lid_text);
     lid_image = lv_img_create(parent); lv_img_set_src(lid_image, &ui_maxxfan_closed);
-    info = label(parent, "", &lv_font_montserrat_14); lv_obj_set_pos(info, 0, 292); lv_obj_set_width(info, 464);
+    info = label(parent, "", &lv_font_montserrat_14); lv_obj_set_pos(info, 0, 292); lv_obj_set_width(info, cw);
     lv_label_set_long_mode(info, LV_LABEL_LONG_WRAP);
     ui_update_maxxfan();
 }

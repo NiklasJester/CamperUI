@@ -6,7 +6,7 @@
 
 #include "Arduino_GFX.h"
 #include "CamperRGBDisplay.h"
-#include "WS_CH32_IO.h"
+#include "board_hal.h"
 #include <Wire.h>
 
 CamperRGBDisplay::CamperRGBDisplay(
@@ -50,23 +50,12 @@ bool CamperRGBDisplay::begin(int32_t speed)
   }
   else
   {
-    // ST7701S on Waveshare ESP32-S3-Touch-LCD-4 has its hardware reset line (RESX)
-    // connected to CH32V003 IO expander (PIN_LCD_RST = bit 3).
-    // On soft reboots (ESP.restart() or after flashing), the ST7701S enters a locked state
-    // because RGB clocks suddenly stopped, and SPI Software Reset (0x01) is ignored.
-    // We MUST pulse the physical RESX pin LOW then HIGH while power (PIN_SYS_EN) is stable
-    // and SPI pins are held in their idle state.
-    WS_CH32_IO::writeRegister(Wire, WS_CH32_IO::REG_OUTPUT,
-                              WS_CH32_IO::PIN_SYS_EN | WS_CH32_IO::PIN_LCD_TOUCH_RST);
-    delay(50);
-    WS_CH32_IO::writeRegister(Wire, WS_CH32_IO::REG_OUTPUT,
-                              WS_CH32_IO::OUT_DISPLAY_ON);
-    // ST7701S datasheet mandates >= 120ms after RESX rising edge before Sleep Out or commands
-    delay(120);
+    // Hardware LCD reset via board IO expander (CH32V003 on 4", CH422G on 7")
+    board_panel_hardware_reset();
 
     if (_bus)
     {
-      // Software Reset as additional guarantee
+      // Software Reset as additional guarantee (ST7701S on 4")
       _bus->sendCommand(0x01);
       delay(120);
     }

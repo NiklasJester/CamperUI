@@ -1,5 +1,6 @@
 #include "ui_main.h"
 #include "http_handler.h"
+#include "ui_thermostat_glow.h"
 
 // ============================================================================
 // Truma Combi & CP Plus Control UI
@@ -16,6 +17,7 @@ static lv_obj_t *dot_online = nullptr;
 
 // --- Thermostat Arc Widgets ---
 static lv_obj_t *arc_target = nullptr;
+static ThermostatGlow truma_glow;
 static lv_obj_t *lbl_indoor = nullptr;
 static lv_obj_t *lbl_target = nullptr;
 static lv_obj_t *lbl_heater_status = nullptr;
@@ -64,6 +66,15 @@ static void update_arc_color(lv_obj_t *arc) {
     ui_arc_color_if_changed(arc, color, LV_PART_INDICATOR);
     ui_bg_color_if_changed(arc, lv_color_hex(0xffffff), LV_PART_KNOB);
     ui_border_color_if_changed(arc, color, LV_PART_KNOB);
+}
+
+static void update_truma_glow() {
+    if (!state.truma_heating_on) {
+        truma_glow.update(false, lv_color_hex(UI_COLOR_DANGER));
+        return;
+    }
+    lv_color_t warm_glow = lv_color_mix(lv_color_hex(UI_COLOR_DANGER), lv_color_hex(0xff6b2b), 165);
+    truma_glow.update(true, warm_glow, 118);
 }
 
 // ----------------------------------------------------------------------------
@@ -164,6 +175,7 @@ void ui_truma_reset() {
     dd_energy = nullptr;
     dot_online = nullptr;
 
+    truma_glow.reset();
     arc_target = nullptr;
     lbl_indoor = nullptr;
     lbl_target = nullptr;
@@ -196,15 +208,17 @@ void ui_build_truma(lv_obj_t *parent) {
     lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
 
     bool has_electric = truma_has_electric(state.heater_type);
+    const bool wide = UiLayout::is_widescreen;
 
     // ========================================================================
-    // 1. Top Row: Info Card (Left), 230V Badge, Energy Dropdown (Right), Online Dot
+    // 1. Info Card, 230V Badge, Energy Dropdown, Online Dot
     // ========================================================================
 
-    // Left: Model & Outdoor Temp Card
-    card_info = ui_create_card(parent, has_electric ? 150 : 180, 50);
-    lv_obj_align(card_info, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_set_style_pad_all(card_info, 6, 0);
+    // Model & Outdoor Temp Card
+    card_info = ui_create_card(parent, wide ? (has_electric ? 218 : 288) : (has_electric ? 150 : 180), wide ? 64 : 50);
+    if (wide) lv_obj_align(card_info, LV_ALIGN_TOP_RIGHT, has_electric ? -94 : -24, 10);
+    else      lv_obj_align(card_info, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_pad_all(card_info, wide ? 10 : 6, 0);
 
     lbl_model = lv_label_create(card_info);
     lv_label_set_text(lbl_model, state.truma_model.length() > 0 ? state.truma_model.c_str() : (has_electric ? "Truma Combi E" : "Truma Combi"));
@@ -214,25 +228,26 @@ void ui_build_truma(lv_obj_t *parent) {
 
     lbl_outdoor = lv_label_create(card_info);
     lv_label_set_text(lbl_outdoor, "Außen --.- C");
-    lv_obj_set_style_text_font(lbl_outdoor, &lv_font_montserrat_16, 0);
+    lv_obj_set_style_text_font(lbl_outdoor, wide ? &lv_font_montserrat_18 : &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_outdoor, ui_theme_text(), 0);
     lv_obj_align(lbl_outdoor, LV_ALIGN_BOTTOM_LEFT, 4, -1);
 
     // Online Status Dot: Oben rechts in der Ecke als grüner oder roter Punkt
     dot_online = lv_obj_create(parent);
     lv_obj_set_size(dot_online, 14, 14);
-    lv_obj_align(dot_online, LV_ALIGN_TOP_RIGHT, 0, 18);
+    lv_obj_align(dot_online, LV_ALIGN_TOP_RIGHT, 0, wide ? 35 : 18);
     lv_obj_set_style_radius(dot_online, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(dot_online, 2, 0);
     lv_obj_set_style_shadow_width(dot_online, 0, 0);
     lv_obj_clear_flag(dot_online, LV_OBJ_FLAG_SCROLLABLE);
 
     if (has_electric) {
-        // 230V Badge (between info card and energy dropdown)
-        badge_230v = ui_create_card(parent, 60, 50);
-        lv_obj_align(badge_230v, LV_ALIGN_TOP_LEFT, 156, 0);
+        // 230V Badge
+        badge_230v = ui_create_card(parent, 60, wide ? 64 : 50);
+        if (wide) lv_obj_align(badge_230v, LV_ALIGN_TOP_RIGHT, -24, 10);
+        else      lv_obj_align(badge_230v, LV_ALIGN_TOP_LEFT, 156, 0);
         lv_obj_set_style_pad_all(badge_230v, 0, 0);
-        lv_obj_set_style_radius(badge_230v, 14, 0);
+        lv_obj_set_style_radius(badge_230v, ui_radius_button(), 0);
 
         lbl_230v = lv_label_create(badge_230v);
         lv_label_set_text(lbl_230v, "230V");
@@ -243,12 +258,13 @@ void ui_build_truma(lv_obj_t *parent) {
         // Energy Source Dropdown
         dd_energy = lv_dropdown_create(parent);
         lv_dropdown_set_options(dd_energy, "Gas / Diesel\nMix 1 (900W)\nMix 2 (1800W)\nElektro 1 (900W)\nElektro 2 (1800W)");
-        lv_obj_set_size(dd_energy, 190, 50);
-        lv_obj_align(dd_energy, LV_ALIGN_TOP_RIGHT, -24, 0);
-        lv_obj_set_style_radius(dd_energy, 14, 0);
-        lv_obj_set_style_bg_color(dd_energy, ui_theme_card(), 0);
+        lv_obj_set_size(dd_energy, wide ? 312 : 190, 50);
+        if (wide) lv_obj_align(dd_energy, LV_ALIGN_TOP_RIGHT, 0, 90);
+        else      lv_obj_align(dd_energy, LV_ALIGN_TOP_RIGHT, -24, 0);
+        lv_obj_set_style_radius(dd_energy, ui_radius_button(), 0);
+        ui_apply_card_surface(dd_energy, 0);
         lv_obj_set_style_border_color(dd_energy, ui_theme_border(), 0);
-        lv_obj_set_style_border_width(dd_energy, 1, 0);
+        lv_obj_set_style_border_width(dd_energy, ui_border_width(), 0);
         lv_obj_set_style_text_color(dd_energy, ui_theme_text(), 0);
         lv_obj_set_style_text_font(dd_energy, &lv_font_montserrat_14, 0);
         lv_obj_set_style_pad_top(dd_energy, 15, LV_PART_MAIN);
@@ -270,7 +286,8 @@ void ui_build_truma(lv_obj_t *parent) {
     // ========================================================================
     arc_target = lv_arc_create(parent);
     lv_obj_set_size(arc_target, 230, 230);
-    lv_obj_align(arc_target, LV_ALIGN_TOP_MID, 0, 56);
+    if (wide) lv_obj_align(arc_target, LV_ALIGN_TOP_LEFT, 95, 44);
+    else      lv_obj_align(arc_target, LV_ALIGN_TOP_MID, 0, 56);
     lv_arc_set_range(arc_target, 5, 30);
 
     lv_obj_set_style_arc_width(arc_target, 16, LV_PART_MAIN);
@@ -285,13 +302,16 @@ void ui_build_truma(lv_obj_t *parent) {
     lv_obj_add_event_cb(arc_target, arc_target_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(arc_target, arc_target_event_cb, LV_EVENT_RELEASED, NULL);
 
+    // Subtle Home-Assistant-style radial glow centered behind the thermostat arc
+    truma_glow.attach(parent, arc_target);
+
     // Minus Button (Left of Arc)
     btn_temp_minus = lv_btn_create(parent);
     lv_obj_set_size(btn_temp_minus, 52, 52);
     lv_obj_set_style_radius(btn_temp_minus, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(btn_temp_minus, ui_theme_card(), 0);
+    ui_apply_card_surface(btn_temp_minus, 0);
     lv_obj_set_style_border_color(btn_temp_minus, ui_theme_border(), 0);
-    lv_obj_set_style_border_width(btn_temp_minus, 1, 0);
+    lv_obj_set_style_border_width(btn_temp_minus, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_temp_minus, 0, 0);
     lv_obj_align_to(btn_temp_minus, arc_target, LV_ALIGN_OUT_LEFT_MID, -18, 0);
     lv_obj_add_event_cb(btn_temp_minus, btn_temp_adjust_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
@@ -306,9 +326,9 @@ void ui_build_truma(lv_obj_t *parent) {
     btn_temp_plus = lv_btn_create(parent);
     lv_obj_set_size(btn_temp_plus, 52, 52);
     lv_obj_set_style_radius(btn_temp_plus, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(btn_temp_plus, ui_theme_card(), 0);
+    ui_apply_card_surface(btn_temp_plus, 0);
     lv_obj_set_style_border_color(btn_temp_plus, ui_theme_border(), 0);
-    lv_obj_set_style_border_width(btn_temp_plus, 1, 0);
+    lv_obj_set_style_border_width(btn_temp_plus, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_temp_plus, 0, 0);
     lv_obj_align_to(btn_temp_plus, arc_target, LV_ALIGN_OUT_RIGHT_MID, 18, 0);
     lv_obj_add_event_cb(btn_temp_plus, btn_temp_adjust_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
@@ -356,12 +376,13 @@ void ui_build_truma(lv_obj_t *parent) {
     // 3. Bottom Controls: Start/Stop Button (Left) & Warmwasser Selection (Right)
     // ========================================================================
 
-    // Start/Stop Button (links)
+    // Start/Stop Button
     btn_start_stop = lv_btn_create(parent);
-    lv_obj_set_size(btn_start_stop, 176, 54);
-    lv_obj_align(btn_start_stop, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-    lv_obj_set_style_radius(btn_start_stop, 14, 0);
-    lv_obj_set_style_border_width(btn_start_stop, 1, 0);
+    lv_obj_set_size(btn_start_stop, wide ? 312 : 176, wide ? 58 : 54);
+    if (wide) lv_obj_align(btn_start_stop, LV_ALIGN_TOP_RIGHT, 0, 248);
+    else      lv_obj_align(btn_start_stop, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_set_style_radius(btn_start_stop, ui_radius_button(), 0);
+    lv_obj_set_style_border_width(btn_start_stop, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_start_stop, 0, 0);
     lv_obj_add_event_cb(btn_start_stop, btn_start_stop_event_cb, LV_EVENT_CLICKED, NULL);
 
@@ -371,10 +392,14 @@ void ui_build_truma(lv_obj_t *parent) {
     lv_obj_set_style_text_color(lbl_btn_start_stop, ui_theme_btn_active_text(), 0);
     lv_obj_center(lbl_btn_start_stop);
 
-    // Warmwasser Auswahl (rechts in klein)
+    // Warmwasser Auswahl
+    const lv_coord_t water_w = wide ? 312 : 252;
+    const lv_coord_t wbtn_w1 = wide ? 98 : 78;
+    const lv_coord_t wbtn_w2 = wide ? 100 : 83;
     cont_water = lv_obj_create(parent);
-    lv_obj_set_size(cont_water, 252, 54);
-    lv_obj_align(cont_water, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    lv_obj_set_size(cont_water, water_w, 54);
+    if (wide) lv_obj_align(cont_water, LV_ALIGN_TOP_RIGHT, 0, has_electric ? 162 : 120);
+    else      lv_obj_align(cont_water, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
     lv_obj_set_style_bg_opa(cont_water, 0, 0);
     lv_obj_set_style_border_width(cont_water, 0, 0);
     lv_obj_set_style_pad_all(cont_water, 0, 0);
@@ -383,9 +408,9 @@ void ui_build_truma(lv_obj_t *parent) {
 
     // Button 1: Aus
     btn_water_off = lv_btn_create(cont_water);
-    lv_obj_set_size(btn_water_off, 78, 54);
-    lv_obj_set_style_radius(btn_water_off, 12, 0);
-    lv_obj_set_style_border_width(btn_water_off, 1, 0);
+    lv_obj_set_size(btn_water_off, wbtn_w1, 54);
+    lv_obj_set_style_radius(btn_water_off, ui_radius_button(), 0);
+    lv_obj_set_style_border_width(btn_water_off, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_water_off, 0, 0);
     lv_obj_add_event_cb(btn_water_off, water_btn_event_cb, LV_EVENT_CLICKED, (void *)"off");
     lbl_btn_water_off = lv_label_create(btn_water_off);
@@ -395,9 +420,9 @@ void ui_build_truma(lv_obj_t *parent) {
 
     // Button 2: Eco (40 C)
     btn_water_eco = lv_btn_create(cont_water);
-    lv_obj_set_size(btn_water_eco, 83, 54);
-    lv_obj_set_style_radius(btn_water_eco, 12, 0);
-    lv_obj_set_style_border_width(btn_water_eco, 1, 0);
+    lv_obj_set_size(btn_water_eco, wbtn_w2, 54);
+    lv_obj_set_style_radius(btn_water_eco, ui_radius_button(), 0);
+    lv_obj_set_style_border_width(btn_water_eco, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_water_eco, 0, 0);
     lv_obj_add_event_cb(btn_water_eco, water_btn_event_cb, LV_EVENT_CLICKED, (void *)"eco");
     lbl_btn_water_eco = lv_label_create(btn_water_eco);
@@ -408,9 +433,9 @@ void ui_build_truma(lv_obj_t *parent) {
 
     // Button 3: Hot (60 C)
     btn_water_hot = lv_btn_create(cont_water);
-    lv_obj_set_size(btn_water_hot, 83, 54);
-    lv_obj_set_style_radius(btn_water_hot, 12, 0);
-    lv_obj_set_style_border_width(btn_water_hot, 1, 0);
+    lv_obj_set_size(btn_water_hot, wbtn_w2, 54);
+    lv_obj_set_style_radius(btn_water_hot, ui_radius_button(), 0);
+    lv_obj_set_style_border_width(btn_water_hot, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_water_hot, 0, 0);
     lv_obj_add_event_cb(btn_water_hot, water_btn_event_cb, LV_EVENT_CLICKED, (void *)"hot");
     lbl_btn_water_hot = lv_label_create(btn_water_hot);
@@ -591,19 +616,17 @@ void ui_update_truma_tab() {
         update_arc_color(arc_target);
     }
 
-    // 6. Start/Stop Button Sync
+    // 6. Start/Stop Button & Thermostat Glow Sync
     if ((int)state.truma_heating_on != last_heating_state) {
         last_heating_state = (int)state.truma_heating_on;
+        update_truma_glow();
         if (btn_start_stop && lbl_btn_start_stop) {
-            if (state.truma_heating_on) {
-                lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_DANGER), 0);
-                lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0xf87171), 0);
-                ui_label_set_text_if_changed(lbl_btn_start_stop, "Stop");
-            } else {
-                lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_SUCCESS), 0);
-                lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0x34d399), 0);
-                ui_label_set_text_if_changed(lbl_btn_start_stop, "Start");
-            }
+            lv_color_t base = lv_color_hex(state.truma_heating_on ? UI_COLOR_DANGER : UI_COLOR_SUCCESS);
+            lv_color_t border = lv_color_hex(state.truma_heating_on ? 0xf87171 : 0x34d399);
+            lv_obj_set_style_bg_color(btn_start_stop, base, 0);
+            lv_obj_set_style_bg_grad_dir(btn_start_stop, LV_GRAD_DIR_NONE, 0);
+            lv_obj_set_style_border_color(btn_start_stop, border, 0);
+            ui_label_set_text_if_changed(lbl_btn_start_stop, state.truma_heating_on ? "Stop" : "Start");
         }
     }
 }

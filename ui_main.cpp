@@ -266,11 +266,11 @@ lv_obj_t* ui_create_card(lv_obj_t *parent, int w, int h) {
     lv_obj_t *card = lv_obj_create(parent);
     lv_obj_set_size(card, w, h);
     
-    // Fast flat card styling (crisp 1px border, zero software-shadow blur overhead)
+    // Crisp flat card with subtle dark-mode top-light micro-gradient (zero shadow blur overhead)
     lv_obj_set_style_shadow_width(card, 0, 0);
     
     // Theme colors
-    lv_obj_set_style_bg_color(card, ui_theme_card(), 0);
+    ui_apply_card_surface(card, 0);
     lv_obj_set_style_border_width(card, ui_border_width(), 0);
     lv_obj_set_style_border_color(card, ui_theme_border(), 0);
     
@@ -294,7 +294,7 @@ void ui_apply_theme() {
     lv_obj_set_style_bg_color(scr, bg_color, 0);
     
     // Refresh status bar
-    lv_color_t bar_bg = ui_theme_card();
+    lv_color_t bar_bg = ui_theme_bar_bg();
     lv_obj_set_style_bg_color(status_bar, bar_bg, 0);
     lv_obj_set_style_border_color(status_bar, ui_theme_border(), 0);
     lv_obj_set_style_text_color(status_bar, ui_theme_text(), 0);
@@ -302,15 +302,26 @@ void ui_apply_theme() {
     lv_obj_set_style_bg_color(scr_main, bg_color, 0);
     if (content) lv_obj_set_style_bg_color(content, bg_color, 0);
     if (home_nav) {
-        lv_obj_set_style_bg_color(home_nav, ui_theme_card(), 0);
-        if(nav_strip)lv_obj_set_style_bg_color(nav_strip,ui_theme_card(),0);
+        lv_obj_set_style_bg_color(home_nav, bar_bg, 0);
+        lv_obj_set_style_border_color(home_nav, ui_theme_border(), 0);
+        if (nav_strip) lv_obj_set_style_bg_color(nav_strip, bar_bg, 0);
+        lv_color_t nav_active_bg = ui_theme_tinted_bg(ui_theme_primary(), 70, 44);
+        lv_color_t nav_active_icon = state.dark_mode
+            ? lv_color_lighten(ui_theme_primary(), 40)
+            : ui_theme_primary();
         for (int i = 0; i < PAGE_COUNT; ++i) {
             if (!home_nav_buttons[i]) continue;
-            lv_obj_set_style_bg_color(home_nav_buttons[i], ui_theme_card(), 0);
-            lv_obj_set_style_text_color(home_nav_buttons[i], ui_theme_btn_text(), 0);
+            lv_obj_set_style_bg_color(home_nav_buttons[i], bar_bg, 0);
+            lv_obj_set_style_text_color(home_nav_buttons[i], ui_theme_muted(), 0);
+            lv_obj_set_style_border_width(home_nav_buttons[i], 0, 0);
+
             lv_obj_set_style_bg_color(home_nav_buttons[i], ui_theme_track(), LV_STATE_PRESSED);
-            lv_obj_set_style_bg_color(home_nav_buttons[i], ui_theme_primary(), LV_STATE_CHECKED);
-            lv_obj_set_style_text_color(home_nav_buttons[i], ui_theme_btn_active_text(), LV_STATE_CHECKED);
+
+            lv_obj_set_style_bg_color(home_nav_buttons[i], nav_active_bg, LV_STATE_CHECKED);
+            lv_obj_set_style_border_color(home_nav_buttons[i], ui_theme_primary(), LV_STATE_CHECKED);
+            lv_obj_set_style_border_width(home_nav_buttons[i], 1, LV_STATE_CHECKED);
+            lv_obj_set_style_border_opa(home_nav_buttons[i], LV_OPA_COVER, LV_STATE_CHECKED);
+            lv_obj_set_style_text_color(home_nav_buttons[i], nav_active_icon, LV_STATE_CHECKED);
         }
     }
 }
@@ -383,10 +394,11 @@ void ui_init() {
     // 1. Status Bar (Height = 40px)
     status_bar = lv_obj_create(scr_main);
     setup_fixed_region(status_bar, 0, STATUS_HEIGHT);
-    lv_obj_set_style_bg_color(status_bar, ui_theme_card(), 0);
+    lv_obj_set_style_bg_color(status_bar, ui_theme_bar_bg(), 0);
     lv_obj_set_style_border_color(status_bar, ui_theme_border(), 0);
     lv_obj_set_style_text_color(status_bar, ui_theme_text(), 0);
     lv_obj_set_style_border_width(status_bar, 1, 0);
+    lv_obj_set_style_border_opa(status_bar, LV_OPA_COVER, 0);
     lv_obj_set_style_border_side(status_bar, LV_BORDER_SIDE_BOTTOM, 0);
     lv_obj_clear_flag(status_bar, LV_OBJ_FLAG_SCROLLABLE);
     
@@ -406,7 +418,7 @@ void ui_init() {
 
     // Smart Header Badges Container (Middle)
     badge_cont = lv_obj_create(status_bar);
-    lv_obj_set_size(badge_cont, 144, 24); // Ends before the right-side pump indicator.
+    lv_obj_set_size(badge_cont, UiLayout::is_widescreen ? 420 : 144, 24); // Ends before the right-side pump indicator.
     lv_obj_align(badge_cont, LV_ALIGN_LEFT_MID, 76, 0);
     lv_obj_set_style_bg_opa(badge_cont, LV_OPA_0, 0);
     lv_obj_set_style_border_width(badge_cont, 0, 0);
@@ -423,9 +435,9 @@ void ui_init() {
         lv_obj_set_style_text_color(b, text_c, 0);
         lv_obj_set_style_bg_color(b, bg_c, 0);
         lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_pad_hor(b, 4, 0);
+        lv_obj_set_style_pad_hor(b, 5, 0);
         lv_obj_set_style_pad_ver(b, 2, 0);
-        lv_obj_set_style_radius(b, 4, 0);
+        lv_obj_set_style_radius(b, 6, 0);
         lv_obj_add_flag(b, LV_OBJ_FLAG_HIDDEN);
         return b;
     };
@@ -528,7 +540,11 @@ void ui_init() {
     // The only navigation strip: a fixed sibling of status bar and content.
     home_nav = lv_obj_create(scr_main);
     setup_fixed_region(home_nav, SCREEN_HEIGHT - NAV_HEIGHT, NAV_HEIGHT);
-    lv_obj_set_style_bg_color(home_nav,ui_theme_card(),0);
+    lv_obj_set_style_bg_color(home_nav, ui_theme_bar_bg(), 0);
+    lv_obj_set_style_border_color(home_nav, ui_theme_border(), 0);
+    lv_obj_set_style_border_width(home_nav, 1, 0);
+    lv_obj_set_style_border_opa(home_nav, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_side(home_nav, LV_BORDER_SIDE_TOP, 0);
     int enabled_count=0;
     for(int i=0;i<TAB_COUNT;++i) {
         uint8_t tab_id=state.tab_order[i];

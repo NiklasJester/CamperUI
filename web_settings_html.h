@@ -804,6 +804,8 @@ static const char SETTINGS_HTML[] PROGMEM = R"rawliteral(
               <option value="ocean">Ocean Breeze (Marineblau &amp; Cyan)</option>
               <option value="minimal">Modern Minimal (Tiefschwarz &amp; Wei&szlig;, 0px Radius)</option>
               <option value="sunset">Sunset Terracotta (Warmgrau &amp; Terracotta)</option>
+              <option value="ha_dark">Home Assistant Dark (Anthrazit &amp; HA-Blau)</option>
+              <option value="oled_midnight">OLED Midnight (Tiefdunkel &amp; Hoher Kontrast)</option>
             </select>
           </div>
 
@@ -2107,6 +2109,42 @@ static const char SETTINGS_HTML[] PROGMEM = R"rawliteral(
         color_btn_text_active: "#FFFFFF",
         radius_card: 14,
         radius_button: 10,
+        border_width: 1
+      },
+      ha_dark: {
+        name: "Home Assistant Dark",
+        color_primary: "#03A9F4",
+        color_dimmer:  "#FF9800",
+        color_relay:   "#4CAF50",
+        color_tank:    "#29B6F6",
+        color_bg:      "#0D1117",
+        color_card:    "#161B22",
+        color_border:  "#262E3D",
+        color_text:    "#F0F6FC",
+        color_muted:   "#8B949E",
+        color_track:   "#10151C",
+        color_btn_text: "#F0F6FC",
+        color_btn_text_active: "#FFFFFF",
+        radius_card: 14,
+        radius_button: 10,
+        border_width: 1
+      },
+      oled_midnight: {
+        name: "OLED Midnight",
+        color_primary: "#38BDF8",
+        color_dimmer:  "#F59E0B",
+        color_relay:   "#10B981",
+        color_tank:    "#06B6D4",
+        color_bg:      "#05070A",
+        color_card:    "#11161F",
+        color_border:  "#222B3B",
+        color_text:    "#F8FAFC",
+        color_muted:   "#8E9BB0",
+        color_track:   "#0B0F16",
+        color_btn_text: "#F8FAFC",
+        color_btn_text_active: "#FFFFFF",
+        radius_card: 16,
+        radius_button: 12,
         border_width: 1
       }
     };

@@ -78,7 +78,7 @@ static void open_http_test_cb(lv_event_t * e) {
     lv_obj_add_event_cb(btn_run, run_http_fetch, LV_EVENT_CLICKED, NULL);
     
     http_lbl_result = lv_label_create(http_test_win);
-    lv_obj_set_width(http_lbl_result, 440);
+    lv_obj_set_width(http_lbl_result, UiLayout::content_width);
     lv_label_set_long_mode(http_lbl_result, LV_LABEL_LONG_WRAP);
     lv_obj_align(http_lbl_result, LV_ALIGN_TOP_LEFT, 10, 50);
     lv_label_set_text(http_lbl_result, "Drücke Laden...");
@@ -86,7 +86,7 @@ static void open_http_test_cb(lv_event_t * e) {
 
 #include <WiFi.h>
 #include <Wire.h>
-#include "WS_CH32_IO.h"
+#include "board_hal.h"
 #include "ui_screensaver.h"
 
 extern TwoWire Wire;
@@ -714,7 +714,7 @@ void ui_settings_screen_init() {
     // Create Top Tabview (54px header for comfortable touch targets and icons)
     lv_obj_t *tv = lv_tabview_create(scr_settings, LV_DIR_TOP, 54);
     settings_tabview = tv;
-    lv_obj_set_size(tv, 480, 416); // Leaves space at bottom for the Save button
+    lv_obj_set_size(tv, UiLayout::screen_width, 416); // Leaves space at bottom for the Save button
     lv_obj_align(tv, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_clear_flag(tv, LV_OBJ_FLAG_SCROLLABLE);
     if (lv_tabview_get_content(tv)) {
@@ -730,7 +730,7 @@ void ui_settings_screen_init() {
     lv_obj_t *t_gx = lv_tabview_add_tab(tv, "VE");
     ui_victron_settings_build(t_gx, ta_event_cb);
 
-    lv_obj_t *scroll_tabs[] = {t_net, t_vis, t_val, t_alm, t_gx};
+    lv_obj_t *scroll_tabs[] = {t_net, t_gen, t_vis, t_val, t_alm, t_gx};
     for (lv_obj_t *st : scroll_tabs) {
         if (!st) continue;
         lv_obj_add_flag(st, LV_OBJ_FLAG_SCROLL_MOMENTUM);
@@ -867,74 +867,134 @@ void ui_settings_screen_init() {
     lv_label_set_text_fmt(lbl_web_ota_status, "%s\n%s", CAMPERUI_VERSION, WiFi.status() == WL_CONNECTED ? "Handy im selben WLAN: QR scannen fuer Einstellungen." : "WLAN verbinden, um den QR-Code anzuzeigen.");
 
     // ==========================================
-    // TAB 2: ALLGEMEIN
+    // TAB 2: ALLGEMEIN (Kategorien untereinander)
     // ==========================================
-    lv_obj_clear_flag(t_gen, LV_OBJ_FLAG_SCROLLABLE);
-    
-    // Left Column: Display Settings
-    lv_obj_t *l_disp = lv_label_create(t_gen);
-    lv_label_set_text(l_disp, "Display & System");
-    lv_obj_set_style_text_font(l_disp, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(l_disp, ui_theme_primary(), 0);
-    lv_obj_align(l_disp, LV_ALIGN_TOP_LEFT, 0, 0);
-    
-    lv_obj_t *l_bri = lv_label_create(t_gen);
-    lv_label_set_text(l_bri, "Helligkeit:");
-    lv_obj_set_style_text_font(l_bri, &lv_font_montserrat_14, 0);
-    lv_obj_align(l_bri, LV_ALIGN_TOP_LEFT, 0, 30);
+    lv_obj_add_flag(t_gen, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(t_gen, LV_DIR_VER);
+    lv_obj_set_flex_flow(t_gen, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(t_gen, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(t_gen, 16, 0);
+    lv_obj_set_style_pad_top(t_gen, 12, 0);
+    lv_obj_set_style_pad_bottom(t_gen, 24, 0);
+    lv_obj_set_style_pad_row(t_gen, 12, 0);
 
-    lv_obj_t *sl_bri = lv_slider_create(t_gen);
+    auto make_gen_section = [&](const char *title) -> lv_obj_t* {
+        lv_obj_t *card = ui_create_card(t_gen, lv_pct(100), LV_SIZE_CONTENT);
+        lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_hor(card, 14, 0);
+        lv_obj_set_style_pad_ver(card, 12, 0);
+        lv_obj_set_style_pad_row(card, 10, 0);
+        lv_obj_add_flag(card, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+
+        lv_obj_t *hdr = lv_label_create(card);
+        lv_label_set_text(hdr, title);
+        lv_obj_set_style_text_font(hdr, &lv_font_montserrat_14, 0);
+        lv_obj_set_style_text_color(hdr, ui_theme_primary(), 0);
+        return card;
+    };
+
+    auto make_gen_row = [](lv_obj_t *card, lv_coord_t min_h = 36) -> lv_obj_t* {
+        lv_obj_t *row = lv_obj_create(card);
+        lv_obj_remove_style_all(row);
+        lv_obj_set_width(row, lv_pct(100));
+        lv_obj_set_height(row, min_h);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+        return row;
+    };
+
+    auto make_gen_divider = [](lv_obj_t *card) {
+        lv_obj_t *div = lv_obj_create(card);
+        lv_obj_remove_style_all(div);
+        lv_obj_set_size(div, lv_pct(100), 1);
+        lv_obj_set_style_bg_color(div, ui_theme_border(), 0);
+        lv_obj_set_style_bg_opa(div, LV_OPA_COVER, 0);
+    };
+
+    // --- Kategorie 1: Display ---
+    lv_obj_t *sec_disp = make_gen_section("Display");
+
+#if BOARD_HAS_PWM_BACKLIGHT
+    // Helligkeit (nur auf Boards mit Hardware-PWM)
+    lv_obj_t *row_bri = make_gen_row(sec_disp, 34);
+    lv_obj_t *l_bri = lv_label_create(row_bri);
+    lv_label_set_text_fmt(l_bri, "Helligkeit: %d%%", state.display_brightness);
+    lv_obj_set_style_text_font(l_bri, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_bri, ui_theme_text(), 0);
+
+    lv_obj_t *sl_bri = lv_slider_create(row_bri);
     lv_slider_set_range(sl_bri, 10, 100);
     lv_slider_set_value(sl_bri, state.display_brightness, LV_ANIM_OFF);
-    lv_obj_set_size(sl_bri, 125, 20);
-    lv_obj_align(sl_bri, LV_ALIGN_TOP_LEFT, 85, 30);
+    lv_obj_set_size(sl_bri, UiLayout::is_widescreen ? 320 : 210, 18);
     lv_obj_clear_flag(sl_bri, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    lv_obj_add_flag(sl_bri, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+    lv_obj_set_user_data(sl_bri, l_bri);
     lv_obj_add_event_cb(sl_bri, [](lv_event_t * e) {
-        static uint8_t last_pwm = 255;
+        static int last_b = -1;
         lv_obj_t *slider = lv_event_get_target(e);
+        lv_obj_t *lbl = (lv_obj_t *)lv_obj_get_user_data(slider);
         state.display_brightness = lv_slider_get_value(slider);
-        uint8_t pwm = ui_screensaver_brightness_to_pwm(state.display_brightness);
-        if (pwm != last_pwm) {
-            last_pwm = pwm;
-            WS_CH32_IO::setPwm(Wire, pwm);
+        if (lbl) lv_label_set_text_fmt(lbl, "Helligkeit: %d%%", state.display_brightness);
+        if (state.display_brightness != last_b) {
+            last_b = state.display_brightness;
+            board_backlight_set_brightness(state.display_brightness);
         }
     }, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(sl_bri, [](lv_event_t * e) {
         state_save();
     }, LV_EVENT_RELEASED, NULL);
-    
-    // Dunkler Modus Row
-    lv_obj_t *sw_theme = lv_switch_create(t_gen);
-    lv_obj_set_size(sw_theme, 48, 26);
-    if(state.dark_mode) lv_obj_add_state(sw_theme, LV_STATE_CHECKED);
-    lv_obj_align(sw_theme, LV_ALIGN_TOP_LEFT, 0, 68);
+
+    make_gen_divider(sec_disp);
+#else
+    lv_obj_t *row_bl_info = make_gen_row(sec_disp, 28);
+    lv_obj_t *l_bl_info = lv_label_create(row_bl_info);
+    lv_label_set_text(l_bl_info, "Hintergrundbeleuchtung");
+    lv_obj_set_style_text_font(l_bl_info, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_bl_info, ui_theme_text(), 0);
+    lv_obj_t *l_bl_val = lv_label_create(row_bl_info);
+    lv_label_set_text(l_bl_val, "Ein / Aus (7\")");
+    lv_obj_set_style_text_font(l_bl_val, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_bl_val, ui_theme_muted(), 0);
+    make_gen_divider(sec_disp);
+#endif
+
+    // Dunkler Modus
+    lv_obj_t *row_dark = make_gen_row(sec_disp, 34);
+    lv_obj_t *l_theme = lv_label_create(row_dark);
+    lv_label_set_text(l_theme, "Dunkler Modus");
+    lv_obj_set_style_text_font(l_theme, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_theme, ui_theme_text(), 0);
+
+    lv_obj_t *sw_theme = lv_switch_create(row_dark);
+    lv_obj_set_size(sw_theme, 50, 28);
+    if (state.dark_mode) lv_obj_add_state(sw_theme, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw_theme, [](lv_event_t * e) {
         lv_obj_t *sw = lv_event_get_target(e);
         state.dark_mode = lv_obj_has_state(sw, LV_STATE_CHECKED);
         state_save();
         ui_init(); // Reload theme
     }, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_t *l_theme = lv_label_create(t_gen);
-    lv_label_set_text(l_theme, "Dunkler Modus");
-    lv_obj_set_style_text_font(l_theme, &lv_font_montserrat_14, 0);
-    lv_obj_align(l_theme, LV_ALIGN_TOP_LEFT, 58, 72);
-    
-    // Display Timeout
-    lv_obj_t *l_time = lv_label_create(t_gen);
-    lv_label_set_text(l_time, "Timeout:");
-    lv_obj_set_style_text_font(l_time, &lv_font_montserrat_14, 0);
-    lv_obj_align(l_time, LV_ALIGN_TOP_LEFT, 0, 116);
 
-    lv_obj_t *dd_time = lv_dropdown_create(t_gen);
+    make_gen_divider(sec_disp);
+
+    // Display Timeout
+    lv_obj_t *row_time = make_gen_row(sec_disp, 42);
+    lv_obj_t *l_time = lv_label_create(row_time);
+    lv_label_set_text(l_time, "Display-Timeout");
+    lv_obj_set_style_text_font(l_time, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_time, ui_theme_text(), 0);
+
+    lv_obj_t *dd_time = lv_dropdown_create(row_time);
     lv_dropdown_set_options(dd_time, "15 Sekunden\n30 Sekunden\n1 Minute\n5 Minuten\nImmer an");
-    if(state.display_timeout == 15) lv_dropdown_set_selected(dd_time, 0);
-    else if(state.display_timeout == 30) lv_dropdown_set_selected(dd_time, 1);
-    else if(state.display_timeout == 60) lv_dropdown_set_selected(dd_time, 2);
-    else if(state.display_timeout == 300) lv_dropdown_set_selected(dd_time, 3);
+    if (state.display_timeout == 15) lv_dropdown_set_selected(dd_time, 0);
+    else if (state.display_timeout == 30) lv_dropdown_set_selected(dd_time, 1);
+    else if (state.display_timeout == 60) lv_dropdown_set_selected(dd_time, 2);
+    else if (state.display_timeout == 300) lv_dropdown_set_selected(dd_time, 3);
     else lv_dropdown_set_selected(dd_time, 4);
-    lv_obj_set_size(dd_time, 140, 44);
+    lv_obj_set_size(dd_time, 175, 40);
     lv_obj_set_style_text_font(dd_time, &lv_font_montserrat_14, 0);
-    lv_obj_align(dd_time, LV_ALIGN_TOP_LEFT, 68, 106);
     lv_obj_add_event_cb(dd_time, [](lv_event_t * e) {
         lv_obj_t *dd = lv_event_get_target(e);
         int sel = lv_dropdown_get_selected(dd);
@@ -945,94 +1005,104 @@ void ui_settings_screen_init() {
         else if (sel == 4) state.display_timeout = 0;
         state_save();
     }, LV_EVENT_VALUE_CHANGED, NULL);
-    
-    // Demo Mode Switch
-    sw_demo = lv_switch_create(t_gen);
-    lv_obj_set_size(sw_demo, 48, 26);
-    if(state.debug_mode) lv_obj_add_state(sw_demo, LV_STATE_CHECKED);
-    lv_obj_align(sw_demo, LV_ALIGN_TOP_LEFT, 0, 164);
+
+    // --- Kategorie 2: Bildschirmschoner ---
+    lv_obj_t *sec_saver = make_gen_section("Bildschirmschoner");
+
+    lv_obj_t *row_saver = make_gen_row(sec_saver, 34);
+    lv_obj_t *l_scrsave = lv_label_create(row_saver);
+    lv_label_set_text(l_scrsave, "Screensaver aktiv");
+    lv_obj_set_style_text_font(l_scrsave, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_scrsave, ui_theme_text(), 0);
+
+    lv_obj_t *sw_scrsave = lv_switch_create(row_saver);
+    lv_obj_set_size(sw_scrsave, 50, 28);
+    if (state.screensaver_enabled) lv_obj_add_state(sw_scrsave, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(sw_scrsave, [](lv_event_t * e) {
+        lv_obj_t *sw = lv_event_get_target(e);
+        state.screensaver_enabled = lv_obj_has_state(sw, LV_STATE_CHECKED);
+        state_save();
+    }, LV_EVENT_VALUE_CHANGED, NULL);
+
+#if BOARD_HAS_PWM_BACKLIGHT
+    make_gen_divider(sec_saver);
+
+    lv_obj_t *row_saver_bri = make_gen_row(sec_saver, 34);
+    lv_obj_t *l_scrsave_bri = lv_label_create(row_saver_bri);
+    lv_label_set_text_fmt(l_scrsave_bri, "Helligkeit: %d%%", state.screensaver_brightness);
+    lv_obj_set_style_text_font(l_scrsave_bri, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_scrsave_bri, ui_theme_text(), 0);
+
+    lv_obj_t *sl_scrsave_bri = lv_slider_create(row_saver_bri);
+    lv_slider_set_range(sl_scrsave_bri, 1, 100);
+    lv_slider_set_value(sl_scrsave_bri, state.screensaver_brightness, LV_ANIM_OFF);
+    lv_obj_set_size(sl_scrsave_bri, UiLayout::is_widescreen ? 320 : 210, 18);
+    lv_obj_clear_flag(sl_scrsave_bri, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+    lv_obj_add_flag(sl_scrsave_bri, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+    lv_obj_set_user_data(sl_scrsave_bri, l_scrsave_bri);
+    lv_obj_add_event_cb(sl_scrsave_bri, [](lv_event_t * e) {
+        lv_obj_t *slider = lv_event_get_target(e);
+        lv_obj_t *lbl = (lv_obj_t *)lv_obj_get_user_data(slider);
+        state.screensaver_brightness = constrain(lv_slider_get_value(slider), 1, 100);
+        if (lbl) lv_label_set_text_fmt(lbl, "Helligkeit: %d%%", state.screensaver_brightness);
+        if (ui_screensaver_is_active()) {
+            board_backlight_set_brightness(state.screensaver_brightness);
+        }
+    }, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(sl_scrsave_bri, [](lv_event_t * e) {
+        state_save();
+    }, LV_EVENT_RELEASED, NULL);
+#endif
+
+    // --- Kategorie 3: Oberfläche & Navigation ---
+    lv_obj_t *sec_nav = make_gen_section("Oberfläche & Navigation");
+
+    lv_obj_t *btn_nav_modal = lv_btn_create(sec_nav);
+    lv_obj_set_size(btn_nav_modal, lv_pct(100), 44);
+    lv_obj_set_style_radius(btn_nav_modal, ui_radius_button(), 0);
+    lv_obj_set_style_bg_color(btn_nav_modal, ui_theme_primary(), 0);
+    lv_obj_set_style_shadow_width(btn_nav_modal, 0, 0);
+    lv_obj_add_event_cb(btn_nav_modal, [](lv_event_t *) { ui_open_nav_settings(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t *lbl_nav_m = lv_label_create(btn_nav_modal);
+    lv_label_set_text(lbl_nav_m, LV_SYMBOL_LIST "  Tabs & Reihenfolge anpassen");
+    lv_obj_set_style_text_font(lbl_nav_m, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(lbl_nav_m, ui_theme_btn_active_text(), 0);
+    lv_obj_center(lbl_nav_m);
+
+    // --- Kategorie 4: System ---
+    lv_obj_t *sec_sys = make_gen_section("System");
+
+    lv_obj_t *row_demo = make_gen_row(sec_sys, 34);
+    lv_obj_t *l_demo = lv_label_create(row_demo);
+    lv_label_set_text(l_demo, "Demo / Simulation");
+    lv_obj_set_style_text_font(l_demo, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_demo, ui_theme_text(), 0);
+
+    sw_demo = lv_switch_create(row_demo);
+    lv_obj_set_size(sw_demo, 50, 28);
+    if (state.debug_mode) lv_obj_add_state(sw_demo, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw_demo, [](lv_event_t * e) {
         lv_obj_t *sw = lv_event_get_target(e);
         state.debug_mode = lv_obj_has_state(sw, LV_STATE_CHECKED);
         ui_sync_demo_controls();
         state_save();
     }, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_t *l_demo = lv_label_create(t_gen);
-    lv_label_set_text(l_demo, "Demo / Simulation");
-    lv_obj_set_style_text_font(l_demo, &lv_font_montserrat_14, 0);
-    lv_obj_align(l_demo, LV_ALIGN_TOP_LEFT, 58, 168);
 
-    // Reboot Button
-    lv_obj_t *btn_reboot = lv_btn_create(t_gen);
-    lv_obj_set_size(btn_reboot, 205, 46);
-    lv_obj_align(btn_reboot, LV_ALIGN_TOP_LEFT, 0, 212);
+    make_gen_divider(sec_sys);
+
+    lv_obj_t *btn_reboot = lv_btn_create(sec_sys);
+    lv_obj_set_size(btn_reboot, lv_pct(100), 44);
+    lv_obj_set_style_radius(btn_reboot, ui_radius_button(), 0);
     lv_obj_set_style_bg_color(btn_reboot, lv_color_hex(UI_COLOR_DANGER), 0);
+    lv_obj_set_style_shadow_width(btn_reboot, 0, 0);
     lv_obj_add_event_cb(btn_reboot, [](lv_event_t * e) {
         ESP.restart();
     }, LV_EVENT_CLICKED, NULL);
     lv_obj_t *l_reboot = lv_label_create(btn_reboot);
-    lv_label_set_text(l_reboot, LV_SYMBOL_POWER " Neustart");
-    lv_obj_set_style_text_font(l_reboot, &lv_font_montserrat_16, 0);
+    lv_label_set_text(l_reboot, LV_SYMBOL_POWER "  Display neu starten");
+    lv_obj_set_style_text_font(l_reboot, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(l_reboot, ui_theme_btn_active_text(), 0);
     lv_obj_center(l_reboot);
-
-    // Right Column: Navigation & Screensaver
-    lv_obj_t *l_ui_sec = lv_label_create(t_gen);
-    lv_label_set_text(l_ui_sec, "Navigation & Schoner");
-    lv_obj_set_style_text_font(l_ui_sec, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(l_ui_sec, ui_theme_primary(), 0);
-    lv_obj_align(l_ui_sec, LV_ALIGN_TOP_LEFT, 230, 0);
-
-    lv_obj_t *btn_nav_modal = lv_btn_create(t_gen);
-    lv_obj_set_size(btn_nav_modal, 210, 46);
-    lv_obj_align(btn_nav_modal, LV_ALIGN_TOP_LEFT, 230, 28);
-    lv_obj_set_style_radius(btn_nav_modal, ui_radius_button(), 0);
-    lv_obj_set_style_bg_color(btn_nav_modal, ui_theme_primary(), 0);
-    lv_obj_add_event_cb(btn_nav_modal, [](lv_event_t *) { ui_open_nav_settings(); }, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t *lbl_nav_m = lv_label_create(btn_nav_modal);
-    lv_label_set_text(lbl_nav_m, LV_SYMBOL_LIST " Tabs anpassen");
-    lv_obj_set_style_text_font(lbl_nav_m, &lv_font_montserrat_14, 0);
-    lv_obj_center(lbl_nav_m);
-
-    // Screensaver Switch
-    lv_obj_t *sw_scrsave = lv_switch_create(t_gen);
-    lv_obj_set_size(sw_scrsave, 48, 26);
-    if(state.screensaver_enabled) lv_obj_add_state(sw_scrsave, LV_STATE_CHECKED);
-    lv_obj_align(sw_scrsave, LV_ALIGN_TOP_LEFT, 230, 90);
-    lv_obj_add_event_cb(sw_scrsave, [](lv_event_t * e) {
-        lv_obj_t *sw = lv_event_get_target(e);
-        state.screensaver_enabled = lv_obj_has_state(sw, LV_STATE_CHECKED);
-        state_save();
-    }, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_t *l_scrsave = lv_label_create(t_gen);
-    lv_label_set_text(l_scrsave, "Screensaver");
-    lv_obj_set_style_text_font(l_scrsave, &lv_font_montserrat_14, 0);
-    lv_obj_align(l_scrsave, LV_ALIGN_TOP_LEFT, 288, 94);
-
-    // Screensaver Brightness
-    lv_obj_t *l_scrsave_bri = lv_label_create(t_gen);
-    lv_label_set_text_fmt(l_scrsave_bri, "Schoner: %d%%", state.screensaver_brightness);
-    lv_obj_set_style_text_font(l_scrsave_bri, &lv_font_montserrat_14, 0);
-    lv_obj_align(l_scrsave_bri, LV_ALIGN_TOP_LEFT, 230, 132);
-
-    lv_obj_t *sl_scrsave_bri = lv_slider_create(t_gen);
-    lv_slider_set_range(sl_scrsave_bri, 1, 100);
-    lv_slider_set_value(sl_scrsave_bri, state.screensaver_brightness, LV_ANIM_OFF);
-    lv_obj_set_size(sl_scrsave_bri, 115, 20);
-    lv_obj_align(sl_scrsave_bri, LV_ALIGN_TOP_LEFT, 325, 132);
-    lv_obj_clear_flag(sl_scrsave_bri, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-    lv_obj_set_user_data(sl_scrsave_bri, l_scrsave_bri);
-    lv_obj_add_event_cb(sl_scrsave_bri, [](lv_event_t * e) {
-        lv_obj_t *slider = lv_event_get_target(e);
-        lv_obj_t *lbl = (lv_obj_t *)lv_obj_get_user_data(slider);
-        state.screensaver_brightness = constrain(lv_slider_get_value(slider), 1, 100);
-        if (lbl) lv_label_set_text_fmt(lbl, "Schoner: %d%%", state.screensaver_brightness);
-        if (ui_screensaver_is_active()) {
-            WS_CH32_IO::setPwm(Wire, ui_screensaver_brightness_to_pwm(state.screensaver_brightness));
-        }
-    }, LV_EVENT_VALUE_CHANGED, NULL);
-    lv_obj_add_event_cb(sl_scrsave_bri, [](lv_event_t * e) {
-        state_save();
-    }, LV_EVENT_RELEASED, NULL);
     
     // ==========================================
     // TAB 3: SICHTBARKEIT (ANZEIGE - GROSSE TOGGLE SWITCHES)
@@ -1849,8 +1919,10 @@ void ui_settings_screen_init() {
     // ==========================================
     // Back / Cancel & Save Buttons (Footer bar)
     // ==========================================
+    const lv_coord_t cancel_w = UiLayout::is_widescreen ? 200 : 140;
+    const lv_coord_t save_w   = UiLayout::content_width - cancel_w - 12;
     lv_obj_t *btn_cancel = lv_btn_create(scr_settings);
-    lv_obj_set_size(btn_cancel, 140, 48);
+    lv_obj_set_size(btn_cancel, cancel_w, 48);
     lv_obj_align(btn_cancel, LV_ALIGN_BOTTOM_LEFT, 20, -8);
     lv_obj_set_style_bg_color(btn_cancel, ui_theme_card(), 0);
     lv_obj_set_style_border_width(btn_cancel, ui_border_width(), 0);
@@ -1872,7 +1944,7 @@ void ui_settings_screen_init() {
     lv_obj_center(l_cancel);
 
     lv_obj_t *btn_save = lv_btn_create(scr_settings);
-    lv_obj_set_size(btn_save, 288, 48);
+    lv_obj_set_size(btn_save, save_w, 48);
     lv_obj_align(btn_save, LV_ALIGN_BOTTOM_RIGHT, -20, -8);
     lv_obj_set_style_bg_color(btn_save, lv_color_hex(UI_COLOR_SUCCESS), 0);
     lv_obj_set_style_radius(btn_save, ui_radius_button(), 0);

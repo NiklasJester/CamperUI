@@ -65,11 +65,12 @@ void open_detail(lv_event_t*) {
 void ui_victron_reset(){off_feedback_active=false;root=heading=status=ac_in=ac_out=dc=extra=nullptr;detail_modes=ModeWidgets();for(int i=0;i<2;++i)relay_names[i]=relay_buttons[i]=relay_labels[i]=nullptr;}
 void ui_victron_home_reset(){off_feedback_active=false;home_root=home_title=home_power_root=nullptr;home_modes=ModeWidgets();for(int i=0;i<3;++i)home_power_labels[i]=home_power_values[i]=nullptr;}
 lv_obj_t *ui_build_victron_home(lv_obj_t *parent) {
-    home_root=ui_create_card(parent,464,80);lv_obj_set_style_pad_all(home_root,0,0);
+    const int cw = UiLayout::compact_width;
+    home_root=ui_create_card(parent,cw,80);lv_obj_set_style_pad_all(home_root,0,0);
     home_title=label(home_root,"MultiPlus-II",6,2,&lv_font_montserrat_12);
-    lv_obj_set_width(home_title,450);lv_label_set_long_mode(home_title,LV_LABEL_LONG_DOT);
+    lv_obj_set_width(home_title,cw-14);lv_label_set_long_mode(home_title,LV_LABEL_LONG_DOT);
     lv_obj_add_flag(home_title,LV_OBJ_FLAG_CLICKABLE);lv_obj_add_event_cb(home_title,open_detail,LV_EVENT_CLICKED,nullptr);
-    build_modes(home_root,home_modes,0,22,464);
+    build_modes(home_root,home_modes,0,22,cw);
     ui_update_victron_home();return home_root;
 }
 lv_obj_t *ui_build_victron_home_power(lv_obj_t *parent) {
@@ -111,16 +112,18 @@ void ui_build_victron(lv_obj_t *parent) {
     lv_obj_set_scrollbar_mode(parent,LV_SCROLLBAR_MODE_AUTO);
     // Auto-sized body includes the bottom of every absolutely positioned child.
     // Only the fixed page viewport scrolls; the global navigation stays outside.
+    const int cw = UiLayout::content_width;
+    const int half_w = (cw - 8) / 2;
     lv_obj_t *body=lv_obj_create(parent);
     lv_obj_remove_style_all(body);
-    lv_obj_set_pos(body,0,0);lv_obj_set_size(body,440,LV_SIZE_CONTENT);
+    lv_obj_set_pos(body,0,0);lv_obj_set_size(body,cw,LV_SIZE_CONTENT);
     lv_obj_set_style_pad_bottom(body,24,0);
     lv_obj_clear_flag(body,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(body,LV_OBJ_FLAG_SCROLL_CHAIN_VER);
     parent=body;
-    heading=label(parent,"Victron / MultiPlus-II",0,0,&lv_font_montserrat_16);lv_obj_set_width(heading,384);
+    heading=label(parent,"Victron / MultiPlus-II",0,0,&lv_font_montserrat_16);lv_obj_set_width(heading,cw-56);
     lv_obj_t *settings_button=lv_btn_create(parent);
-    lv_obj_set_pos(settings_button,396,0);lv_obj_set_size(settings_button,44,44);
+    lv_obj_set_pos(settings_button,cw-44,0);lv_obj_set_size(settings_button,44,44);
     ui_control_surface_style(settings_button);
     lv_obj_set_style_bg_color(settings_button,ui_theme_card(),0);
     lv_obj_set_style_border_width(settings_button,ui_border_width(),0);
@@ -129,21 +132,21 @@ void ui_build_victron(lv_obj_t *parent) {
     lv_obj_t *gear=label(settings_button,MDI_COG,0,0,&ui_font_mdi_24);
     lv_obj_set_style_text_color(gear,ui_theme_btn_text(),0);lv_obj_center(gear);
     lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_style_text_color(heading,ui_theme_primary(),0);
-    status=label(parent,"--",0,26,&lv_font_montserrat_12);lv_obj_set_width(status,384);
+    status=label(parent,"--",0,26,&lv_font_montserrat_12);lv_obj_set_width(status,cw-56);
     lv_label_set_long_mode(status,LV_LABEL_LONG_DOT);
-    build_modes(parent,detail_modes,0,52,440);
-    lv_obj_t *input=ui_create_card(parent,216,90);lv_obj_set_pos(input,0,118);
+    build_modes(parent,detail_modes,0,52,cw);
+    lv_obj_t *input=ui_create_card(parent,half_w,90);lv_obj_set_pos(input,0,118);
     label(input,"AC IN (L1)",0,0,&lv_font_montserrat_14);
-    ac_in=label(input,"--",0,23,&lv_font_montserrat_14);lv_obj_set_width(ac_in,190);
-    lv_obj_t *output=ui_create_card(parent,216,90);lv_obj_set_pos(output,224,118);
+    ac_in=label(input,"--",0,23,&lv_font_montserrat_14);lv_obj_set_width(ac_in,half_w-26);
+    lv_obj_t *output=ui_create_card(parent,half_w,90);lv_obj_set_pos(output,half_w+8,118);
     label(output,"AC OUT (L1)",0,0,&lv_font_montserrat_14);
-    ac_out=label(output,"--",0,23,&lv_font_montserrat_14);lv_obj_set_width(ac_out,190);
-    dc=label(parent,"--",0,222,&lv_font_montserrat_14);lv_obj_set_width(dc,440);
+    ac_out=label(output,"--",0,23,&lv_font_montserrat_14);lv_obj_set_width(ac_out,half_w-26);
+    dc=label(parent,"--",0,222,&lv_font_montserrat_14);lv_obj_set_width(dc,cw);
     for(int i=0;i<2;++i) {
-        lv_obj_t *card=ui_create_card(parent,440,64);lv_obj_set_pos(card,0,266+i*72);
-        relay_names[i]=label(card,"--",0,0,&lv_font_montserrat_14);lv_obj_set_width(relay_names[i],265);
+        lv_obj_t *card=ui_create_card(parent,cw,64);lv_obj_set_pos(card,0,266+i*72);
+        relay_names[i]=label(card,"--",0,0,&lv_font_montserrat_14);lv_obj_set_width(relay_names[i],cw-175);
         lv_label_set_long_mode(relay_names[i],LV_LABEL_LONG_DOT);
-        relay_labels[i]=label(card,"--",0,23,&lv_font_montserrat_12);lv_obj_set_width(relay_labels[i],265);
+        relay_labels[i]=label(card,"--",0,23,&lv_font_montserrat_12);lv_obj_set_width(relay_labels[i],cw-175);
         lv_label_set_long_mode(relay_labels[i],LV_LABEL_LONG_DOT);
         relay_buttons[i]=lv_btn_create(card);lv_obj_set_size(relay_buttons[i],112,44);ui_control_surface_style(relay_buttons[i]);
         lv_obj_align(relay_buttons[i],LV_ALIGN_RIGHT_MID,0,0);
@@ -153,7 +156,7 @@ void ui_build_victron(lv_obj_t *parent) {
         lv_obj_add_event_cb(relay_buttons[i],relay_click,LV_EVENT_CLICKED,(void*)(intptr_t)i);
         lv_obj_t *button_label=label(relay_buttons[i],"--",0,0,&lv_font_montserrat_16);lv_obj_center(button_label);
     }
-    extra=label(parent,"--",0,418,&lv_font_montserrat_12);lv_obj_set_width(extra,440);
+    extra=label(parent,"--",0,418,&lv_font_montserrat_12);lv_obj_set_width(extra,cw);
     ui_update_victron();
     lv_obj_update_layout(root);
 }

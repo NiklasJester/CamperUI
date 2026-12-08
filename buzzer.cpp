@@ -1,5 +1,8 @@
 #include "buzzer.h"
+#include "board_config.h"
+#if BOARD_HAS_BUZZER
 #include "WS_CH32_IO.h"
+#endif
 #include "system_state.h"
 #include <Wire.h>
 #include <HWCDC.h>
@@ -11,8 +14,10 @@ static uint32_t buzzer_off_ms = 0;
 static bool buzzer_is_active = false;
 
 void buzzer_init() {
+#if BOARD_HAS_BUZZER
     // Ensure buzzer is muted at startup
     WS_CH32_IO::writeRegister(Wire, WS_CH32_IO::REG_OUTPUT, WS_CH32_IO::OUT_DISPLAY_ON);
+#endif
 }
 
 void buzzer_beep_force(uint16_t duration_ms) {

@@ -47,7 +47,7 @@ void ui_display_battery_open() {
         if (box) lv_obj_center(box); return;
     }
     overlay = lv_obj_create(lv_layer_top()); lv_obj_remove_style_all(overlay);
-    lv_obj_set_size(overlay,480,480); lv_obj_set_pos(overlay,0,0);
+    lv_obj_set_size(overlay, UiLayout::screen_width, UiLayout::screen_height); lv_obj_set_pos(overlay, 0, 0);
     lv_obj_set_style_bg_color(overlay,ui_theme_bg(),0); lv_obj_set_style_bg_opa(overlay,LV_OPA_COVER,0);
     lv_obj_clear_flag(overlay,LV_OBJ_FLAG_SCROLLABLE); lv_obj_add_flag(overlay,LV_OBJ_FLAG_CLICKABLE);
     auto panel = ui_create_card(overlay,456,456); lv_obj_center(panel);

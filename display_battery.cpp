@@ -1,5 +1,8 @@
 #include "display_battery.h"
+#include "board_config.h"
+#if BOARD_HAS_BATTERY_ADC
 #include "WS_CH32_IO.h"
+#endif
 #include "system_state.h"
 #include "display_sync.h"
 #include <Preferences.h>
@@ -115,6 +118,9 @@ const char *display_battery_reset_reason(uint32_t reason) {
     }
 }
 void display_battery_tick() {
+#if !BOARD_HAS_BATTERY_ADC
+    return;
+#else
     if (!initialized) display_battery_init();
     const uint64_t clock = runtime_now(); runtime.advance(clock);
     if ((runtime.running() || pending_save) && clock - last_save_attempt >= checkpoint_ms) save_runtime();
@@ -155,4 +161,5 @@ void display_battery_tick() {
         }
         total = good = tries = 0;
     }
+#endif
 }

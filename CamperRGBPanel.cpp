@@ -3,6 +3,7 @@
 // ESP_LCD_Panel implementation for esp32s3.
 
 #include "CamperRGBPanel.h"
+#include "board_config.h"
 
 #if defined(ESP32) && (CONFIG_IDF_TARGET_ESP32S3)
 CamperRGBPanel::CamperRGBPanel(
@@ -139,7 +140,7 @@ uint16_t *CamperRGBPanel::getFrameBuffer(int16_t w, int16_t h)
 #else
       .bits_per_pixel = 16,
       .num_fbs = 2,
-      .bounce_buffer_size_px = 20 * w,
+      .bounce_buffer_size_px = (size_t)BOARD_RGB_BOUNCE_LINES * (size_t)w,
 #endif
       .sram_trans_align = 8,
       .psram_trans_align = 64,

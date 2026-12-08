@@ -48,7 +48,7 @@ static lv_obj_t *lbl_load_sub = nullptr;
 static lv_point_t pts_solar[3];
 static lv_point_t pts_shore[3];
 static lv_point_t pts_alt[3];
-static lv_point_t pts_load[2] = {{220, 246}, {220, 286}};
+static lv_point_t pts_load[2] = {{UiLayout::content_width / 2, 246}, {UiLayout::content_width / 2, 286}};
 
 // Animation & Caching
 static int last_soc = -1;
@@ -375,15 +375,30 @@ void ui_build_power(lv_obj_t *parent) {
     if (last_shore_shown) { slots[prod_count++].type = 1; }
     if (last_alt_shown)   { slots[prod_count++].type = 2; }
 
+    const lv_coord_t cw = UiLayout::content_width; // 440 (4") / 760 (7")
+    const lv_coord_t mid = cw / 2;                 // 220 (4") / 380 (7")
+
     if (prod_count == 3) {
-        slots[0].x = 0;   slots[0].w = 140; slots[0].cx = 70;
-        slots[1].x = 150; slots[1].w = 140; slots[1].cx = 220;
-        slots[2].x = 300; slots[2].w = 140; slots[2].cx = 370;
+        if (UiLayout::is_widescreen) {
+            slots[0].x = 0;   slots[0].w = 244; slots[0].cx = 122;
+            slots[1].x = 258; slots[1].w = 244; slots[1].cx = 380;
+            slots[2].x = 516; slots[2].w = 244; slots[2].cx = 638;
+        } else {
+            slots[0].x = 0;   slots[0].w = 140; slots[0].cx = 70;
+            slots[1].x = 150; slots[1].w = 140; slots[1].cx = 220;
+            slots[2].x = 300; slots[2].w = 140; slots[2].cx = 370;
+        }
     } else if (prod_count == 2) {
-        slots[0].x = 12;  slots[0].w = 200; slots[0].cx = 112;
-        slots[1].x = 228; slots[1].w = 200; slots[1].cx = 328;
+        if (UiLayout::is_widescreen) {
+            slots[0].x = 24;  slots[0].w = 340; slots[0].cx = 194;
+            slots[1].x = 396; slots[1].w = 340; slots[1].cx = 566;
+        } else {
+            slots[0].x = 12;  slots[0].w = 200; slots[0].cx = 112;
+            slots[1].x = 228; slots[1].w = 200; slots[1].cx = 328;
+        }
     } else if (prod_count == 1) {
-        slots[0].x = 100; slots[0].w = 240; slots[0].cx = 220;
+        lv_coord_t w1 = UiLayout::is_widescreen ? 380 : 240;
+        slots[0].x = (cw - w1) / 2; slots[0].w = w1; slots[0].cx = mid;
     }
 
     for (int i = 0; i < prod_count; i++) {
@@ -413,21 +428,22 @@ void ui_build_power(lv_obj_t *parent) {
             pts = pts_alt;
         }
 
-        if (cx < 180) {
-            lv_coord_t hub_x = (prod_count == 2) ? 160 : 150;
+        const lv_coord_t hub_spread = UiLayout::is_widescreen ? 110 : ((prod_count == 2) ? 60 : 70);
+        if (cx < mid - 40) {
+            lv_coord_t hub_x = mid - hub_spread;
             pts[0] = {cx, 74};
             pts[1] = {cx, 94};
             pts[2] = {hub_x, 114};
             pt_cnt = 3;
-        } else if (cx > 260) {
-            lv_coord_t hub_x = (prod_count == 2) ? 280 : 290;
+        } else if (cx > mid + 40) {
+            lv_coord_t hub_x = mid + hub_spread;
             pts[0] = {cx, 74};
             pts[1] = {cx, 94};
             pts[2] = {hub_x, 114};
             pt_cnt = 3;
         } else {
-            pts[0] = {220, 74};
-            pts[1] = {220, 114};
+            pts[0] = {mid, 74};
+            pts[1] = {mid, 114};
             pt_cnt = 2;
         }
 
@@ -546,10 +562,11 @@ void ui_build_power(lv_obj_t *parent) {
     // =========================================================================
     // 2. TIER 2: ZENTRALE EINHEIT (Batterie - 132px Höhe, Arc mittig, % mittig, Spannung unter Watt/A)
     // =========================================================================
-    card_bat_hub = ui_create_card(parent, 390, 132);
+    const lv_coord_t hub_w = UiLayout::is_widescreen ? 520 : 390;
+    card_bat_hub = ui_create_card(parent, hub_w, 132);
     lv_obj_align(card_bat_hub, LV_ALIGN_TOP_MID, 0, 114);
     lv_obj_set_style_pad_all(card_bat_hub, 10, 0);
-    lv_obj_set_style_radius(card_bat_hub, 16, 0);
+    lv_obj_set_style_radius(card_bat_hub, ui_radius_card(), 0);
 
     // Links: Circular Arc Gauge - Vertikal mittig ausgerichtet, % Zahl genau mittig
     arc_battery = lv_arc_create(card_bat_hub);
@@ -558,7 +575,7 @@ void ui_build_power(lv_obj_t *parent) {
     lv_arc_set_bg_angles(arc_battery, 0, 270);
     lv_arc_set_value(arc_battery, 0);
     lv_obj_clear_flag(arc_battery, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(arc_battery, LV_ALIGN_LEFT_MID, 8, 0);
+    lv_obj_align(arc_battery, LV_ALIGN_LEFT_MID, UiLayout::is_widescreen ? 24 : 8, 0);
 
     lv_obj_set_style_arc_color(arc_battery, lv_color_hex(UI_COLOR_SUCCESS), LV_PART_INDICATOR);
     lv_obj_set_style_arc_width(arc_battery, 10, LV_PART_INDICATOR);
@@ -572,8 +589,9 @@ void ui_build_power(lv_obj_t *parent) {
     lv_obj_align(lbl_bat_pct, LV_ALIGN_CENTER, 0, 0);
 
     // Rechts: "Batterie", Watt groß & Ampere nebeneinander, darunter Spannung
+    const lv_coord_t info_w = UiLayout::is_widescreen ? 340 : 245;
     lv_obj_t *box_bat_info = lv_obj_create(card_bat_hub);
-    lv_obj_set_size(box_bat_info, 245, 110);
+    lv_obj_set_size(box_bat_info, info_w, 110);
     lv_obj_align(box_bat_info, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_set_style_bg_opa(box_bat_info, LV_OPA_0, 0);
     lv_obj_set_style_border_width(box_bat_info, 0, 0);
@@ -589,7 +607,7 @@ void ui_build_power(lv_obj_t *parent) {
 
     // Zeile: Watt groß und Ampere nebeneinander
     lv_obj_t *row_pwr = lv_obj_create(box_bat_info);
-    lv_obj_set_size(row_pwr, 240, 40);
+    lv_obj_set_size(row_pwr, info_w - 5, 40);
     lv_obj_align(row_pwr, LV_ALIGN_TOP_LEFT, 0, 26);
     lv_obj_set_style_bg_opa(row_pwr, LV_OPA_0, 0);
     lv_obj_set_style_border_width(row_pwr, 0, 0);
@@ -642,10 +660,10 @@ void ui_build_power(lv_obj_t *parent) {
     // =========================================================================
     // 4. TIER 3: VERBRAUCHER (Unten: Höhe 74px wie Erzeuger, ganz unten & zentriert)
     // =========================================================================
-    card_load = ui_create_card(parent, 360, 74);
+    card_load = ui_create_card(parent, UiLayout::is_widescreen ? 520 : 360, 74);
     lv_obj_align(card_load, LV_ALIGN_TOP_MID, 0, 286);
     lv_obj_set_style_pad_all(card_load, 8, 0);
-    lv_obj_set_style_radius(card_load, 16, 0);
+    lv_obj_set_style_radius(card_load, ui_radius_card(), 0);
 
     // Links: Icon & Titel
     lv_obj_t *l_load_icon = lv_label_create(card_load);

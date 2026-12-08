@@ -86,13 +86,13 @@ static void build_rows(lv_obj_t *parent) {
     lv_label_set_text(hint, "Reihenfolge mit " LV_SYMBOL_UP " / " LV_SYMBOL_DOWN " anpassen. Schalter aktiviert/deaktiviert Tabs.\nSettings ausgeblendet? 5 Sek. lang die Tableiste gedrueckt halten oeffnet die Einstellungen!");
     lv_obj_set_style_text_font(hint, &lv_font_montserrat_12, 0);
     lv_obj_set_style_text_color(hint, ui_theme_muted(), 0);
-    lv_obj_set_width(hint, 440);
+    lv_obj_set_width(hint, UiLayout::content_width);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
 
     for (int i = 0; i < TAB_COUNT; ++i) {
         // Clean card without heavy shadows
         lv_obj_t *card = lv_obj_create(parent);
-        lv_obj_set_size(card, 440, 56);
+        lv_obj_set_size(card, UiLayout::content_width, 56);
         lv_obj_set_style_radius(card, ui_radius_card(), 0);
         lv_obj_set_style_bg_color(card, ui_theme_card(), 0);
         lv_obj_set_style_border_width(card, ui_border_width(), 0);
@@ -219,7 +219,7 @@ static void open_nav_settings_deferred(void *) {
         // 1. Top Header Bar
         lv_obj_t *header = lv_obj_create(nav_settings_screen);
         lv_obj_set_pos(header, 0, 0);
-        lv_obj_set_size(header, 480, 50);
+        lv_obj_set_size(header, UiLayout::screen_width, 50);
         lv_obj_set_style_bg_color(header, ui_theme_card(), 0);
         lv_obj_set_style_border_color(header, ui_theme_border(), 0);
         lv_obj_set_style_border_width(header, 1, 0);
@@ -257,7 +257,7 @@ static void open_nav_settings_deferred(void *) {
         // 2. Middle Scrollable List Container
         list_cont = lv_obj_create(nav_settings_screen);
         lv_obj_set_pos(list_cont, 0, 52);
-        lv_obj_set_size(list_cont, 480, 360);
+        lv_obj_set_size(list_cont, UiLayout::screen_width, 360);
         lv_obj_set_style_bg_opa(list_cont, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(list_cont, 0, 0);
         lv_obj_set_flex_flow(list_cont, LV_FLEX_FLOW_COLUMN);
@@ -273,7 +273,7 @@ static void open_nav_settings_deferred(void *) {
         // 3. Bottom Bar with Save & Restart Button
         lv_obj_t *footer = lv_obj_create(nav_settings_screen);
         lv_obj_set_pos(footer, 0, 416);
-        lv_obj_set_size(footer, 480, 64);
+        lv_obj_set_size(footer, UiLayout::screen_width, 64);
         lv_obj_set_style_bg_color(footer, ui_theme_card(), 0);
         lv_obj_set_style_border_color(footer, ui_theme_border(), 0);
         lv_obj_set_style_border_width(footer, 1, 0);
@@ -281,7 +281,7 @@ static void open_nav_settings_deferred(void *) {
         lv_obj_clear_flag(footer, LV_OBJ_FLAG_SCROLLABLE);
 
         lv_obj_t *btn_save = lv_btn_create(footer);
-        lv_obj_set_size(btn_save, 420, 46);
+        lv_obj_set_size(btn_save, UiLayout::screen_width - 60, 46);
         lv_obj_center(btn_save);
         lv_obj_set_style_radius(btn_save, ui_radius_button(), 0);
         lv_obj_set_style_bg_color(btn_save, ui_theme_primary(), 0);

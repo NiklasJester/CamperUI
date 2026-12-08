@@ -117,9 +117,11 @@ void ui_build_fridge(lv_obj_t *parent) {
     lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
 
     // ========================================================================
-    // Card 1 (Top): Power & Cooling Level (440 x 165)
+    // Card 1 (Top): Power & Cooling Level (440 x 165 on 4", 760 x 165 on 7")
     // ========================================================================
-    card_top = ui_create_card(parent, 440, 165);
+    const int cw = UiLayout::content_width;
+    const bool wide = UiLayout::is_widescreen;
+    card_top = ui_create_card(parent, cw, 165);
     lv_obj_set_pos(card_top, 0, 0);
     lv_obj_clear_flag(card_top, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_pad_all(card_top, 10, 0);
@@ -133,8 +135,9 @@ void ui_build_fridge(lv_obj_t *parent) {
     lv_label_set_text(lbl_fridge_temp, "");
 
     // --- Left: Power Button ---
+    const int pwr_w = wide ? 170 : 116;
     btn_power = lv_btn_create(card_top);
-    lv_obj_set_size(btn_power, 116, 112);
+    lv_obj_set_size(btn_power, pwr_w, 112);
     lv_obj_set_pos(btn_power, 4, 32);
     lv_obj_set_style_radius(btn_power, ui_radius_button(), 0);
     lv_obj_set_style_border_width(btn_power, ui_border_width(), 0);
@@ -152,9 +155,11 @@ void ui_build_fridge(lv_obj_t *parent) {
     lv_obj_align(lbl_power_text, LV_ALIGN_CENTER, 0, 18);
 
     // --- Right: Cooling Level Panel ---
+    const int step_x = pwr_w + 16;
+    const int step_w = cw - 20 - step_x;
     lv_obj_t *cont_step = lv_obj_create(card_top);
-    lv_obj_set_size(cont_step, 290, 112);
-    lv_obj_set_pos(cont_step, 128, 32);
+    lv_obj_set_size(cont_step, step_w, 112);
+    lv_obj_set_pos(cont_step, step_x, 32);
     lv_obj_set_style_bg_opa(cont_step, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(cont_step, 0, 0);
     lv_obj_set_style_pad_all(cont_step, 0, 0);
@@ -188,12 +193,12 @@ void ui_build_fridge(lv_obj_t *parent) {
     lv_label_set_text(lbl_step_num, "3 / 5");
     lv_obj_set_style_text_font(lbl_step_num, &lv_font_montserrat_26, 0);
     lv_obj_set_style_text_color(lbl_step_num, ui_theme_text(), 0);
-    lv_obj_set_pos(lbl_step_num, 114, 28);
+    lv_obj_align(lbl_step_num, LV_ALIGN_TOP_MID, 0, 28);
 
     // Plus Button
     btn_step_plus = lv_btn_create(cont_step);
     lv_obj_set_size(btn_step_plus, 50, 48);
-    lv_obj_set_pos(btn_step_plus, 234, 20);
+    lv_obj_set_pos(btn_step_plus, step_w - 56, 20);
     lv_obj_set_style_radius(btn_step_plus, ui_radius_button(), 0);
     lv_obj_set_style_bg_color(btn_step_plus, ui_theme_card(), 0);
     lv_obj_set_style_border_color(btn_step_plus, ui_theme_border(), 0);
@@ -208,8 +213,8 @@ void ui_build_fridge(lv_obj_t *parent) {
     lv_obj_center(lbl_plus);
 
     // 5 Interactive Step Bars
-    const int bar_w = 52;
     const int bar_gap = 6;
+    const int bar_w = (step_w - 8 - 4 * bar_gap) / 5;
     for (int i = 0; i < 5; ++i) {
         step_bars[i] = lv_btn_create(cont_step);
         lv_obj_set_size(step_bars[i], bar_w, 24);
@@ -226,9 +231,9 @@ void ui_build_fridge(lv_obj_t *parent) {
     }
 
     // ========================================================================
-    // Card 2 (Bottom): Mode Selection & Telemetry (440 x 180)
+    // Card 2 (Bottom): Mode Selection & Telemetry
     // ========================================================================
-    card_bot = ui_create_card(parent, 440, 180);
+    card_bot = ui_create_card(parent, cw, 180);
     lv_obj_set_pos(card_bot, 0, 177);
     lv_obj_clear_flag(card_bot, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_pad_all(card_bot, 10, 0);
@@ -241,8 +246,8 @@ void ui_build_fridge(lv_obj_t *parent) {
 
     // Segmented Mode Buttons: Performance, Silent, Turbo
     const char *mode_names[3] = {"Performance", "Silent", "Turbo"};
-    const int btn_mode_w = 134;
     const int btn_mode_gap = 8;
+    const int btn_mode_w = (cw - 28 - 2 * btn_mode_gap) / 3;
     for (int i = 0; i < 3; ++i) {
         btn_modes[i] = lv_btn_create(card_bot);
         lv_obj_set_size(btn_modes[i], btn_mode_w, 42);
@@ -259,8 +264,8 @@ void ui_build_fridge(lv_obj_t *parent) {
     }
 
     // Telemetry Badges Row (3 pills)
-    const int pill_w = 134;
     const int pill_gap = 8;
+    const int pill_w = (cw - 28 - 2 * pill_gap) / 3;
 
     // 1. Stromquelle Pill
     lv_obj_t *pill_pwr = lv_obj_create(card_bot);

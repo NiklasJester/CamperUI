@@ -1,7 +1,7 @@
 #include "ui_screensaver.h"
 #include "ui_main.h"
 #include "system_state.h"
-#include "WS_CH32_IO.h"
+#include "board_hal.h"
 #include "ui_fonts.h"
 #include <Wire.h>
 #include <time.h>
@@ -32,7 +32,7 @@ void ui_screensaver_init() {
 
     // Build screensaver overlay on LVGL system layer (sits above all screens)
     screensaver_cont = lv_obj_create(lv_layer_sys());
-    lv_obj_set_size(screensaver_cont, 480, 480);
+    lv_obj_set_size(screensaver_cont, BOARD_SCREEN_WIDTH, BOARD_SCREEN_HEIGHT);
     lv_obj_set_pos(screensaver_cont, 0, 0);
     lv_obj_set_style_bg_color(screensaver_cont, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(screensaver_cont, LV_OPA_COVER, 0);
@@ -43,7 +43,7 @@ void ui_screensaver_init() {
 
     // Flex centered content container
     lv_obj_t *box = lv_obj_create(screensaver_cont);
-    lv_obj_set_size(box, 460, 320);
+    lv_obj_set_size(box, BOARD_SCREEN_WIDTH - 20, 320);
     lv_obj_center(box);
     lv_obj_set_style_bg_opa(box, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(box, 0, 0);
@@ -123,10 +123,9 @@ void ui_screensaver_enter() {
         lv_refr_now(nullptr);
     }
 
-    // Dim backlight to user-configured screensaver brightness mapped to hardware range
-    uint8_t pwm = ui_screensaver_brightness_to_pwm(state.screensaver_brightness);
-    WS_CH32_IO::setPwm(Wire, pwm);
-    USBSerial.printf("[SCREENSAVER] Activated (backlight %d%% / PWM %d)\n", state.screensaver_brightness, pwm);
+    // Dim backlight (hardware PWM on 4"; stays on for dark clock on 7" digital backlight)
+    board_backlight_set_brightness(state.screensaver_brightness);
+    USBSerial.printf("[SCREENSAVER] Activated (backlight %d%%)\n", state.screensaver_brightness);
 }
 
 void ui_screensaver_exit() {
@@ -140,8 +139,7 @@ void ui_screensaver_exit() {
     }
 
     // Restore user-configured brightness only after the screen has redrawn without screensaver
-    uint8_t pwm = ui_screensaver_brightness_to_pwm(state.display_brightness);
-    WS_CH32_IO::setPwm(Wire, pwm);
+    board_backlight_set_brightness(state.display_brightness);
     lv_disp_trig_activity(nullptr);
     USBSerial.println("[SCREENSAVER] Deactivated (brightness restored)");
 }

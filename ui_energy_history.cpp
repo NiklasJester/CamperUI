@@ -48,9 +48,14 @@ void open_screen(void *arg) {
         if(box)lv_obj_center(box);
         return;
     }
+    const int sw = UiLayout::screen_width;
+    const int sh = UiLayout::screen_height;
+    const int cw = UiLayout::content_width; // 440 (4") / 760 (7")
+    const int half_btn_w = (sw - 36) / 2;
+    const int win_btn_w = (sw - 24 - 3 * 8) / 4;
     track=(int)(intptr_t)arg; window=1; rendered=UINT32_MAX;
     screen=lv_obj_create(nullptr); lv_obj_remove_style_all(screen);
-    lv_obj_set_size(screen,480,480); lv_obj_clear_flag(screen,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_size(screen,sw,sh); lv_obj_clear_flag(screen,LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_style_bg_opa(screen,LV_OPA_COVER,0);
     lv_obj_set_style_bg_color(screen,ui_theme_bg(),0);
     button(screen,LV_SYMBOL_LEFT " Zurück",12,10,108,close_clicked,0);
@@ -58,24 +63,24 @@ void open_screen(void *arg) {
     lv_obj_set_style_text_color(title,ui_theme_primary(),0);
     metric_buttons[0]=metric_buttons[1]=nullptr;
     if(track!=2) {
-        metric_buttons[0]=button(screen,"Ladezustand (%)",12,64,222,selection_clicked,-1);
-        metric_buttons[1]=button(screen,"Leistung (W)",246,64,222,selection_clicked,-2);
+        metric_buttons[0]=button(screen,"Ladezustand (%)",12,64,half_btn_w,selection_clicked,-1);
+        metric_buttons[1]=button(screen,"Leistung (W)",12+half_btn_w+12,64,half_btn_w,selection_clicked,-2);
     } else {
         text(screen,"Solarleistung (W)",18,76,&lv_font_montserrat_18);
     }
     for(int i=0;i<4;++i) {
         char caption[12]; snprintf(caption,sizeof(caption),"%dh",windows[i]);
-        window_buttons[i]=button(screen,caption,12+i*116,118,108,selection_clicked,windows[i]);
+        window_buttons[i]=button(screen,caption,12+i*(win_btn_w+8),118,win_btn_w,selection_clicked,windows[i]);
     }
     summary=text(screen,"--",18,174,&lv_font_montserrat_14);
-    lv_obj_t *card=ui_create_card(screen,440,222); lv_obj_set_pos(card,20,204);
+    lv_obj_t *card=ui_create_card(screen,cw,222); lv_obj_set_pos(card,20,204);
     ui_chart_card_style(card);
     scale_max=text(card,"Max: --",6,2,&lv_font_montserrat_12);
     scale_min=text(card,"Min: --",0,0,&lv_font_montserrat_12);
     lv_obj_align(scale_min,LV_ALIGN_TOP_RIGHT,-6,2);
     lv_obj_set_style_text_color(scale_max,ui_theme_muted(),0);
     lv_obj_set_style_text_color(scale_min,ui_theme_muted(),0);
-    chart=lv_chart_create(card); lv_obj_set_pos(chart,52,26); lv_obj_set_size(chart,370,162);
+    chart=lv_chart_create(card); lv_obj_set_pos(chart,52,26); lv_obj_set_size(chart,cw-70,162);
     lv_chart_set_type(chart,LV_CHART_TYPE_LINE);
     lv_chart_set_axis_tick(chart,LV_CHART_AXIS_PRIMARY_Y,5,0,5,1,true,52);
     ui_chart_grid_style(chart);
@@ -93,7 +98,7 @@ void open_screen(void *arg) {
     for(lv_obj_t *axis : {axis_start,axis_mid,axis_now})
         lv_obj_set_style_text_color(axis,ui_theme_muted(),0);
     notice=text(screen,"",18,436,&lv_font_montserrat_12);
-    lv_obj_set_width(notice,444); lv_label_set_long_mode(notice,LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(notice,sw-36); lv_label_set_long_mode(notice,LV_LABEL_LONG_WRAP);
     lv_scr_load(screen); ui_energy_history_update();
 }
 void chart_clicked(lv_event_t *e) {

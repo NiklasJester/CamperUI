@@ -35,11 +35,13 @@ bool update_mp_activity() {
 void layout() {
     if (!root) return;
     constexpr int row_gap = 8; // Match the spacing between VE cards.
+    const int cw = UiLayout::compact_width; // 464 (4") / 784 (7")
+    const int half_w = (cw - 8) / 2;
     int y = 0, count = (state.home_favorite[0] != 0) + (state.home_favorite[1] != 0), column = 0;
     for (int i = 0; i < 2; ++i) {
         bool show = state.home_favorite[i] != 0; visible(favorites[i], show); if (!show) continue;
-        int width = count == 1 ? 464 : 228;
-        lv_obj_set_pos(favorites[i], column++ * 236, y); lv_obj_set_width(favorites[i], width);
+        int width = count == 1 ? cw : half_w;
+        lv_obj_set_pos(favorites[i], column++ * (half_w + 8), y); lv_obj_set_width(favorites[i], width);
         lv_obj_set_width(favorite_text[i], width - 24); lv_obj_center(favorite_text[i]);
     }
     if (count) y += UI_FAVORITE_HEIGHT + row_gap;
@@ -47,7 +49,7 @@ void layout() {
     for (int i = 0; i < 3; ++i) if (state.home_show_temp[i] && ui_home_temperature_source(i) >= 0) ++count;
     for (int i = 0; i < 3; ++i) {
         bool show = state.home_show_temp[i] && ui_home_temperature_source(i) >= 0; visible(temperatures[i], show); if (!show) continue;
-        int width = (464 - (count - 1) * 8) / count;
+        int width = (cw - (count - 1) * 8) / count;
         lv_obj_set_pos(temperatures[i], column++ * (width + 8), y);
         lv_obj_set_width(temperatures[i], width); lv_obj_set_width(temp_name[i], width - 24);
     }
@@ -58,13 +60,15 @@ void layout() {
     int power_count=(int)state.home_show_battery+(int)state.home_show_solar+(int)show_mp;
     bool three=power_count==3;
     int x=0;
+    const int three_main_w = UiLayout::is_widescreen ? 280 : 172;
+    const int three_mp_w   = cw - 2 * three_main_w - 16; // 104 on 4", 208 on 7"
     for(auto card:{battery,solar}) {
         bool show=card==battery?state.home_show_battery:state.home_show_solar;
-        int width=three?172:power_count>1?228:464;
-        lv_obj_set_width(card,width);lv_obj_set_style_pad_all(card,three?10:12,0);
+        int width=three?three_main_w:power_count>1?half_w:cw;
+        lv_obj_set_width(card,width);lv_obj_set_style_pad_all(card,three&&!UiLayout::is_widescreen?10:12,0);
         if(show){lv_obj_set_pos(card,x,y);x+=width+8;}
     }
-    if(mp_power){visible(mp_power,show_mp);lv_obj_set_pos(mp_power,x,y);lv_obj_set_width(mp_power,three?104:power_count>1?228:464);}
+    if(mp_power){visible(mp_power,show_mp);lv_obj_set_pos(mp_power,x,y);lv_obj_set_width(mp_power,three?three_mp_w:power_count>1?half_w:cw);}
     visible(starter, state.home_show_starter);
     if (power_count) y += 122 + row_gap;
     visible(water, state.home_show_water && !state.home_show_victron); lv_obj_set_pos(water, 0, y);
@@ -72,7 +76,7 @@ void layout() {
     if (multiplus) { visible(multiplus,state.home_show_victron);lv_obj_set_pos(multiplus,0,y); }
     if (state.home_show_victron && multiplus) y += lv_obj_get_height(multiplus) + row_gap;
     else if (state.home_show_water) y += lv_obj_get_height(water) + row_gap;
-    visible(display_battery_card, state.home_show_display_battery);
+    visible(display_battery_card, BOARD_HAS_BATTERY_ADC && state.home_show_display_battery);
     lv_obj_set_pos(display_battery_card, 0, y);
     lv_obj_update_layout(root);
     lv_obj_scroll_to_y(root, lv_obj_get_scroll_y(root), LV_ANIM_OFF);
@@ -263,15 +267,17 @@ void ui_build_home(lv_obj_t *parent) {
     lv_obj_set_style_text_color(solar_power, ui_theme_text(), 0);
     solar_detail = label(solar, "-- V   -- A", 0, 58, &lv_font_montserrat_16);
     label(solar, "PV-Leistung", 0, 80, &lv_font_montserrat_12);
-    water = ui_create_card(parent, 464, 60);
+    const int cw = UiLayout::compact_width;
+    water = ui_create_card(parent, cw, 60);
     water_title = label(water, "--", 0, 0, &lv_font_montserrat_16);
-    water_value = label(water, "--", 360, 0, &lv_font_montserrat_22);
-    water_bar = lv_bar_create(water); lv_obj_set_pos(water_bar, 0, 26); lv_obj_set_size(water_bar, 438, 8);
+    water_value = label(water, "--", 0, 0, &lv_font_montserrat_22);
+    lv_obj_align(water_value, LV_ALIGN_TOP_RIGHT, 0, -2);
+    water_bar = lv_bar_create(water); lv_obj_set_pos(water_bar, 0, 26); lv_obj_set_size(water_bar, cw - 26, 8);
     lv_bar_set_range(water_bar, 0, 100); lv_obj_set_style_bg_color(water_bar, ui_theme_track(), LV_PART_MAIN);
     lv_obj_set_style_bg_color(water_bar, ui_theme_tank(), LV_PART_INDICATOR);
     for (auto card : temperatures) link(card, state.tab_enabled[TAB_TEMPS] ? TAB_TEMPS : (state.tab_enabled[TAB_TRUMA] ? TAB_TRUMA : TAB_CLIMATE));
     link(battery, TAB_POWER); link(solar, TAB_POWER); link(water, TAB_WATER);
-    display_battery_card = ui_create_card(parent, 464, 124);
+    display_battery_card = ui_create_card(parent, cw, 124);
     label(display_battery_card, "Display-Akku / Diagnose >", 0, 0, &lv_font_montserrat_16);
     db_voltage = label(display_battery_card, "-- V", 0, 24, &lv_font_montserrat_28);
     db_status = label(display_battery_card, "Test starten: Kachel antippen", 0, 62, &lv_font_montserrat_14);

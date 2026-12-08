@@ -159,7 +159,7 @@ void ui_open_home_settings() {
         lv_obj_set_style_text_color(title, ui_theme_text(), 0);
         lv_obj_set_pos(title, 132, 21);
         lv_obj_t *content = lv_obj_create(home_settings_screen);
-        lv_obj_set_pos(content, 0, 60); lv_obj_set_size(content, 480, 420);
+        lv_obj_set_pos(content, 0, 60); lv_obj_set_size(content, UiLayout::screen_width, 420);
         lv_obj_set_style_bg_color(content, ui_theme_bg(), 0);
         lv_obj_set_style_text_color(content, ui_theme_text(), 0);
         lv_obj_set_style_border_width(content, 0, 0);

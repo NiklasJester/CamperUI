@@ -5,7 +5,7 @@
 #include "system_state.h"
 #include "ui_main.h"
 #include "wifi_diagnostics.h"
-#include "WS_CH32_IO.h"
+#include "board_hal.h"
 #include "ui_screensaver.h"
 #include <WiFi.h>
 #include <ArduinoJson.h>
@@ -264,8 +264,7 @@ void web_settings_register_routes(WebServer &server) {
             if (doc["screensaver_brightness"].is<int>()) {
                 state.screensaver_brightness = constrain(doc["screensaver_brightness"].as<int>(), 1, 100);
                 if (ui_screensaver_is_active()) {
-                    uint8_t pwm = ui_screensaver_brightness_to_pwm(state.screensaver_brightness);
-                    WS_CH32_IO::setPwm(Wire, pwm);
+                    board_backlight_set_brightness(state.screensaver_brightness);
                 }
             }
 
@@ -375,8 +374,7 @@ void web_settings_register_routes(WebServer &server) {
         }
 
         if (bright_changed) {
-            uint8_t pwm = 255 - (state.display_brightness * 255 / 100);
-            WS_CH32_IO::setPwm(Wire, pwm);
+            board_backlight_set_brightness(state.display_brightness);
         }
         state_save();
 
@@ -419,7 +417,7 @@ void web_settings_register_routes(WebServer &server) {
         server.send(200, "application/json", "{\"status\":\"ok\",\"message\":\"Neustart...\"}");
         lv_timer_t *t = lv_timer_create([](lv_timer_t *timer) {
             lv_timer_del(timer);
-            WS_CH32_IO::setPwm(Wire, 255);
+            board_backlight_off();
             delay(20);
             ESP.restart();
         }, 500, nullptr);
@@ -527,7 +525,7 @@ void web_settings_register_routes(WebServer &server) {
             server.send(200, "application/json", "{\"status\":\"ok\",\"rebooting\":true}");
             lv_timer_t *t = lv_timer_create([](lv_timer_t *timer) {
                 lv_timer_del(timer);
-                WS_CH32_IO::setPwm(Wire, 255);
+                board_backlight_off();
                 delay(20);
                 ESP.restart();
             }, 500, nullptr);

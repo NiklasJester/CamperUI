@@ -29,6 +29,7 @@ static void update_dimmer_visuals(int idx) {
     
     lv_color_t color = dimmer_color_for_val(val);
     lv_obj_set_style_bg_color(dimmers[idx], color, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_grad_dir(dimmers[idx], LV_GRAD_DIR_NONE, LV_PART_INDICATOR);
     
     if (lbl_dim_pct[idx]) {
         if (val > 0) {
@@ -44,46 +45,33 @@ static void update_dimmer_visuals(int idx) {
 static int last_switch_state[16] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 static int last_wswitch_state[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
 
+static void apply_switch_tile_state(lv_obj_t *btn, lv_obj_t *lbl, bool on) {
+    if (!btn) return;
+    if (on) {
+        ui_apply_soft_active_surface(btn, ui_theme_relay(), 0);
+        if (lbl) ui_text_color_if_changed(lbl, ui_theme_text());
+    } else {
+        ui_apply_card_surface(btn, 0);
+        lv_obj_set_style_border_color(btn, ui_theme_border(), 0);
+        lv_obj_set_style_border_width(btn, ui_border_width(), 0);
+        if (lbl) ui_text_color_if_changed(lbl, ui_theme_btn_text());
+    }
+}
+
 static void update_switch_visual(int idx, bool force = false) {
     if (idx < 0 || idx >= 16 || !switches[idx]) return;
     bool on = state.switch_state[idx];
     if (!force && last_switch_state[idx] == (int)on) return;
     last_switch_state[idx] = (int)on;
-
-    if (on) {
-        lv_obj_set_style_bg_color(switches[idx], ui_theme_relay(), 0);
-        lv_obj_set_style_border_color(switches[idx], ui_theme_relay(), 0);
-        if (lbl_switch_name[idx]) {
-            ui_text_color_if_changed(lbl_switch_name[idx], ui_theme_btn_active_text());
-        }
-    } else {
-        lv_obj_set_style_bg_color(switches[idx], ui_theme_card(), 0);
-        lv_obj_set_style_border_color(switches[idx], ui_theme_border(), 0);
-        if (lbl_switch_name[idx]) {
-            ui_text_color_if_changed(lbl_switch_name[idx], ui_theme_btn_text());
-        }
-    }
+    apply_switch_tile_state(switches[idx], lbl_switch_name[idx], on);
 }
 
 static void update_wswitch_visual(int idx, bool force = false) {
-    if (!w_switches[idx]) return;
+    if (idx < 0 || idx >= 8 || !w_switches[idx]) return;
     bool on = state.wrelay_state[idx];
     if (!force && last_wswitch_state[idx] == (int)on) return;
     last_wswitch_state[idx] = (int)on;
-
-    if (on) {
-        lv_obj_set_style_bg_color(w_switches[idx], ui_theme_relay(), 0);
-        lv_obj_set_style_border_color(w_switches[idx], ui_theme_relay(), 0);
-        if (lbl_wswitch_name[idx]) {
-            ui_text_color_if_changed(lbl_wswitch_name[idx], ui_theme_btn_active_text());
-        }
-    } else {
-        lv_obj_set_style_bg_color(w_switches[idx], ui_theme_card(), 0);
-        lv_obj_set_style_border_color(w_switches[idx], ui_theme_border(), 0);
-        if (lbl_wswitch_name[idx]) {
-            ui_text_color_if_changed(lbl_wswitch_name[idx], ui_theme_btn_text());
-        }
-    }
+    apply_switch_tile_state(w_switches[idx], lbl_wswitch_name[idx], on);
 }
 
 static bool switches_animating = false;
@@ -240,9 +228,9 @@ void ui_trigger_dimmers_anim() {
 static void switches_anim_cb(void *var, int32_t ratio) {
     (void)var;
     uint8_t r = (uint8_t)(ratio > 255 ? 255 : (ratio < 0 ? 0 : ratio));
-    lv_color_t bg_target = ui_theme_relay();
+    lv_color_t bg_target = ui_theme_tinted_bg(ui_theme_relay(), 72, 46);
     lv_color_t border_target = ui_theme_relay();
-    lv_color_t text_target = ui_theme_btn_active_text();
+    lv_color_t text_target = ui_theme_text();
     lv_color_t bg_start = ui_theme_card();
     lv_color_t border_start = ui_theme_border();
     lv_color_t text_start = ui_theme_btn_text();
@@ -250,18 +238,21 @@ static void switches_anim_cb(void *var, int32_t ratio) {
     lv_color_t cur_bg = lv_color_mix(bg_target, bg_start, r);
     lv_color_t cur_border = lv_color_mix(border_target, border_start, r);
     lv_color_t cur_text = lv_color_mix(text_target, text_start, r);
+    lv_coord_t bw = (r > 128 && ui_border_width() < 2) ? 2 : ui_border_width();
 
     for (int i = 0; i < 16; i++) {
         if (state.switch_visible[i] && switches[i] && state.switch_state[i]) {
             lv_obj_set_style_bg_color(switches[i], cur_bg, 0);
             lv_obj_set_style_border_color(switches[i], cur_border, 0);
+            lv_obj_set_style_border_width(switches[i], bw, 0);
             if (lbl_switch_name[i]) {
                 lv_obj_set_style_text_color(lbl_switch_name[i], cur_text, 0);
             }
         }
-        if (state.show_wrelay && state.wrelay_visible[i] && w_switches[i] && state.wrelay_state[i]) {
+        if (i < 8 && state.show_wrelay && state.wrelay_visible[i] && w_switches[i] && state.wrelay_state[i]) {
             lv_obj_set_style_bg_color(w_switches[i], cur_bg, 0);
             lv_obj_set_style_border_color(w_switches[i], cur_border, 0);
+            lv_obj_set_style_border_width(w_switches[i], bw, 0);
             if (lbl_wswitch_name[i]) {
                 lv_obj_set_style_text_color(lbl_wswitch_name[i], cur_text, 0);
             }
@@ -297,20 +288,12 @@ void ui_trigger_switches_anim() {
     switches_animating = true;
     for (int i = 0; i < 16; i++) {
         if (state.switch_visible[i] && switches[i] && state.switch_state[i]) {
-            lv_obj_set_style_bg_color(switches[i], ui_theme_card(), 0);
-            lv_obj_set_style_border_color(switches[i], ui_theme_border(), 0);
-            if (lbl_switch_name[i]) {
-                lv_obj_set_style_text_color(lbl_switch_name[i], ui_theme_btn_text(), 0);
-            }
+            apply_switch_tile_state(switches[i], lbl_switch_name[i], false);
         }
     }
     for (int i = 0; i < 8; i++) {
         if (state.show_wrelay && state.wrelay_visible[i] && w_switches[i] && state.wrelay_state[i]) {
-            lv_obj_set_style_bg_color(w_switches[i], ui_theme_card(), 0);
-            lv_obj_set_style_border_color(w_switches[i], ui_theme_border(), 0);
-            if (lbl_wswitch_name[i]) {
-                lv_obj_set_style_text_color(lbl_wswitch_name[i], ui_theme_btn_text(), 0);
-            }
+            apply_switch_tile_state(w_switches[i], lbl_wswitch_name[i], false);
         }
     }
 
@@ -327,6 +310,9 @@ void ui_trigger_switches_anim() {
 
 static uint32_t dimmer_last_live_pub[10] = {0};
 static int dimmer_last_pub_val[10] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+static int dimmer_press_start_val[10] = {0};
+static uint32_t dimmer_press_time[10] = {0};
+static bool dimmer_press_published[10] = {false};
 
 static void dimmer_slider_event_cb(lv_event_t * e) {
     int idx = (int)(intptr_t)lv_event_get_user_data(e);
@@ -334,7 +320,16 @@ static void dimmer_slider_event_cb(lv_event_t * e) {
     lv_obj_t *slider = lv_event_get_target(e);
     lv_event_code_t code = lv_event_get_code(e);
     
-    if (code == LV_EVENT_PRESSED || code == LV_EVENT_PRESSING) {
+    if (code == LV_EVENT_PRESSED) {
+        if (dimmer_animating[idx]) {
+            lv_anim_del((void*)(intptr_t)idx, dimmer_anim_cb);
+            dimmer_animating[idx] = false;
+        }
+        dimmer_press_start_val[idx] = state.dimmer_val[idx];
+        dimmer_press_time[idx] = millis();
+        dimmer_press_published[idx] = false;
+        state.dimmer_hold_until[idx] = dimmer_press_time[idx] + 3000;
+    } else if (code == LV_EVENT_PRESSING) {
         if (dimmer_animating[idx]) {
             lv_anim_del((void*)(intptr_t)idx, dimmer_anim_cb);
             dimmer_animating[idx] = false;
@@ -350,14 +345,34 @@ static void dimmer_slider_event_cb(lv_event_t * e) {
         int val = lv_slider_get_value(slider);
         state.dimmer_val[idx] = val;
         update_dimmer_visuals(idx);
-        if (now - dimmer_last_live_pub[idx] >= 180 && abs(val - dimmer_last_pub_val[idx]) >= 3) {
+        // Delay live publish briefly so starting a vertical scroll on a slider does not fire a bogus request
+        if (now - dimmer_press_time[idx] >= 120 &&
+            now - dimmer_last_live_pub[idx] >= 180 &&
+            abs(val - dimmer_last_pub_val[idx]) >= 3) {
             dimmer_last_live_pub[idx] = now;
             dimmer_last_pub_val[idx] = val;
+            dimmer_press_published[idx] = true;
             http_publish_dimmer(idx, val);
         }
-    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    } else if (code == LV_EVENT_PRESS_LOST) {
+        // Vertical scroll took over before user committed a horizontal drag -> revert to original value
+        if (!dimmer_press_published[idx]) {
+            state.dimmer_val[idx] = dimmer_press_start_val[idx];
+            lv_slider_set_value(slider, dimmer_press_start_val[idx], LV_ANIM_OFF);
+            update_dimmer_visuals(idx);
+            state.dimmer_hold_until[idx] = 0;
+        } else {
+            int val = state.dimmer_val[idx];
+            if (dimmer_last_pub_val[idx] != val) {
+                dimmer_last_pub_val[idx] = val;
+                dimmer_last_live_pub[idx] = millis();
+                http_publish_dimmer(idx, val);
+            }
+            state.dimmer_hold_until[idx] = millis() + 2000;
+        }
+    } else if (code == LV_EVENT_RELEASED) {
         int val = state.dimmer_val[idx];
-        if (dimmer_last_pub_val[idx] != val) {
+        if (dimmer_last_pub_val[idx] != val || val != dimmer_press_start_val[idx]) {
             dimmer_last_pub_val[idx] = val;
             dimmer_last_live_pub[idx] = millis();
             http_publish_dimmer(idx, val);
@@ -437,6 +452,9 @@ void ui_switches_reset() {
         lbl_dim_pct[i] = nullptr;
         dimmer_last_live_pub[i] = 0;
         dimmer_last_pub_val[i] = -1;
+        dimmer_press_start_val[i] = 0;
+        dimmer_press_time[i] = 0;
+        dimmer_press_published[i] = false;
     }
 }
 
@@ -454,16 +472,21 @@ void ui_build_switches(lv_obj_t *parent) {
 
     ui_setup_tab_page(parent);
 
-    // Relays Container: 440px wide, centered flex row wrap
+    // Relays Container: 440px (2 cols) on 4", 760px (4 cols) on 7"
+    const lv_coord_t cw = UiLayout::content_width;
+    const lv_coord_t col_gap = UiLayout::is_widescreen ? 12 : 16;
+    const lv_coord_t btn_w = UiLayout::is_widescreen ? (cw - 3 * col_gap) / 4 : 212;
+    const lv_coord_t lbl_w = btn_w - 16;
+
     lv_obj_t *cont_sw = lv_obj_create(parent);
-    lv_obj_set_width(cont_sw, 440);
+    lv_obj_set_width(cont_sw, cw);
     lv_obj_set_height(cont_sw, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_opa(cont_sw, 0, 0);
     lv_obj_set_style_border_width(cont_sw, 0, 0);
     lv_obj_set_flex_flow(cont_sw, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_all(cont_sw, 0, 0);
     lv_obj_set_style_pad_row(cont_sw, 10, 0);
-    lv_obj_set_style_pad_column(cont_sw, 16, 0);
+    lv_obj_set_style_pad_column(cont_sw, col_gap, 0);
     lv_obj_set_style_flex_main_place(cont_sw, LV_FLEX_ALIGN_CENTER, 0);
     lv_obj_clear_flag(cont_sw, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_align(cont_sw, LV_ALIGN_TOP_MID, 0, 0);
@@ -474,10 +497,8 @@ void ui_build_switches(lv_obj_t *parent) {
         lbl_switch_name[i] = NULL;
         if (i >= max_relays || !state.switch_visible[i]) continue;
 
-        // 2 buttons per row: (440 - 16) / 2 = 212px wide, 82px high.
-        // 4 rows = 4 * 82 + 3 * 10 = 358px <= 360px (8 buttons fit without scrollbar!)
         switches[i] = lv_btn_create(cont_sw);
-        lv_obj_set_size(switches[i], 212, 82);
+        lv_obj_set_size(switches[i], btn_w, 82);
         lv_obj_set_style_radius(switches[i], ui_radius_card(), 0);
         lv_obj_set_style_border_width(switches[i], ui_border_width(), 0);
         lv_obj_set_style_shadow_width(switches[i], 0, 0);
@@ -495,7 +516,7 @@ void ui_build_switches(lv_obj_t *parent) {
         }
         lv_label_set_text(lbl_switch_name[i], sname);
         lv_label_set_long_mode(lbl_switch_name[i], LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(lbl_switch_name[i], 194);
+        lv_obj_set_width(lbl_switch_name[i], lbl_w);
         lv_obj_set_style_text_font(lbl_switch_name[i], &lv_font_montserrat_16, 0);
         lv_obj_set_style_text_align(lbl_switch_name[i], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(lbl_switch_name[i]);
@@ -510,7 +531,7 @@ void ui_build_switches(lv_obj_t *parent) {
         if (!state.show_wrelay || !state.wrelay_visible[i]) continue;
 
         w_switches[i] = lv_btn_create(cont_sw);
-        lv_obj_set_size(w_switches[i], 212, 82);
+        lv_obj_set_size(w_switches[i], btn_w, 82);
         lv_obj_set_style_radius(w_switches[i], ui_radius_card(), 0);
         lv_obj_set_style_border_width(w_switches[i], ui_border_width(), 0);
         lv_obj_set_style_shadow_width(w_switches[i], 0, 0);
@@ -528,7 +549,7 @@ void ui_build_switches(lv_obj_t *parent) {
         }
         lv_label_set_text(lbl_wswitch_name[i], wlabel);
         lv_label_set_long_mode(lbl_wswitch_name[i], LV_LABEL_LONG_WRAP);
-        lv_obj_set_width(lbl_wswitch_name[i], 194);
+        lv_obj_set_width(lbl_wswitch_name[i], lbl_w);
         lv_obj_set_style_text_font(lbl_wswitch_name[i], &lv_font_montserrat_16, 0);
         lv_obj_set_style_text_align(lbl_wswitch_name[i], LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(lbl_wswitch_name[i]);
@@ -539,8 +560,23 @@ void ui_build_switches(lv_obj_t *parent) {
 
 void ui_build_dimmers(lv_obj_t *parent) {
     ui_setup_tab_page(parent);
-    lv_obj_set_flex_flow(parent, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(parent, 7, 0);
+    if (UiLayout::is_widescreen) {
+        // 2-column grid on 7" (800x480): 2 * 374 + 12 = 760px -> up to 10 dimmers fit without scrolling!
+        lv_obj_set_flex_flow(parent, LV_FLEX_FLOW_ROW_WRAP);
+        lv_obj_set_style_pad_row(parent, 10, 0);
+        lv_obj_set_style_pad_column(parent, 12, 0);
+    } else {
+        lv_obj_set_flex_flow(parent, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_style_pad_row(parent, 7, 0);
+    }
+
+    const lv_coord_t card_w   = UiLayout::is_widescreen ? 374 : 440;
+    const lv_coord_t card_h   = UiLayout::is_widescreen ? 62 : 54;
+    const lv_coord_t pad_h    = UiLayout::is_widescreen ? 12 : 14;
+    const lv_coord_t name_w   = UiLayout::is_widescreen ? 106 : 132;
+    const lv_coord_t slider_x = UiLayout::is_widescreen ? 112 : 138;
+    const lv_coord_t slider_w = UiLayout::is_widescreen ? 186 : 222;
+    const lv_coord_t pct_w    = UiLayout::is_widescreen ? 44 : 46;
 
     int max_dim = state.dimmy_pro ? 10 : 8;
     for (int i = 0; i < 10; i++) {
@@ -549,10 +585,8 @@ void ui_build_dimmers(lv_obj_t *parent) {
         lbl_dim_pct[i] = NULL;
         if (i >= max_dim || !state.dimmer_visible[i]) continue;
 
-        // Compact Modern Card: Width 440px, Height 54px
-        // 6 cards * 54px + 5 gaps * 7px = 359px <= 360px (Exactly 6 dimmers fit without scrollbar!)
-        lv_obj_t *dim_card = ui_create_card(parent, 440, 54);
-        lv_obj_set_style_pad_hor(dim_card, 14, 0);
+        lv_obj_t *dim_card = ui_create_card(parent, card_w, card_h);
+        lv_obj_set_style_pad_hor(dim_card, pad_h, 0);
         lv_obj_set_style_pad_ver(dim_card, 0, 0);
         
         // 1. Name label (Left side, vertically centered)
@@ -561,16 +595,20 @@ void ui_build_dimmers(lv_obj_t *parent) {
         lv_obj_set_style_text_font(lbl_dim_name[i], &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_color(lbl_dim_name[i], ui_theme_text(), 0);
         lv_label_set_long_mode(lbl_dim_name[i], LV_LABEL_LONG_DOT);
-        lv_obj_set_width(lbl_dim_name[i], 132);
+        lv_obj_set_width(lbl_dim_name[i], name_w);
         lv_obj_align(lbl_dim_name[i], LV_ALIGN_LEFT_MID, 0, 0);
         
         // 2. Modern Bar Slider (Middle, 26px thick, no knob/ball, fills like a level bar)
         dimmers[i] = lv_slider_create(dim_card);
-        lv_obj_set_size(dimmers[i], 222, 26);
+        lv_obj_set_size(dimmers[i], slider_w, 26);
         lv_slider_set_range(dimmers[i], 0, 100);
         lv_slider_set_value(dimmers[i], state.dimmer_val[i], LV_ANIM_OFF);
-        lv_obj_align(dimmers[i], LV_ALIGN_LEFT_MID, 138, 0);
+        lv_obj_align(dimmers[i], LV_ALIGN_LEFT_MID, slider_x, 0);
         lv_obj_clear_flag(dimmers[i], LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+        // Allow vertical scroll gestures starting on a dimmer to chain to the parent page,
+        // while keeping horizontal drags locked to the slider itself.
+        lv_obj_add_flag(dimmers[i], LV_OBJ_FLAG_SCROLL_CHAIN_VER);
+        lv_obj_add_flag(dim_card, LV_OBJ_FLAG_SCROLL_CHAIN_VER);
         
         // Track styling (capsule pill shape)
         lv_obj_set_style_bg_color(dimmers[i], ui_theme_track(), LV_PART_MAIN);
@@ -601,7 +639,7 @@ void ui_build_dimmers(lv_obj_t *parent) {
         lv_label_set_text_fmt(lbl_dim_pct[i], "%d%%", state.dimmer_val[i]);
         lv_obj_set_style_text_font(lbl_dim_pct[i], &lv_font_montserrat_14, 0);
         lv_obj_set_style_text_align(lbl_dim_pct[i], LV_TEXT_ALIGN_RIGHT, 0);
-        lv_obj_set_width(lbl_dim_pct[i], 46);
+        lv_obj_set_width(lbl_dim_pct[i], pct_w);
         lv_obj_align(lbl_dim_pct[i], LV_ALIGN_RIGHT_MID, 0, 0);
 
         update_dimmer_visuals(i);

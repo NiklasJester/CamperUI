@@ -66,12 +66,12 @@ static void update_water_button_visuals(bool force = false) {
         if (force || (int)on != last_pump_state) {
             last_pump_state = (int)on;
             if (on) {
-                lv_obj_set_style_bg_color(btn_pump, ui_theme_relay(), 0);
-                lv_obj_set_style_border_color(btn_pump, ui_theme_relay(), 0);
-                ui_text_color_if_changed(lbl_pump, ui_theme_btn_active_text());
+                ui_apply_soft_active_surface(btn_pump, ui_theme_relay(), 0);
+                ui_text_color_if_changed(lbl_pump, ui_theme_text());
             } else {
-                lv_obj_set_style_bg_color(btn_pump, ui_theme_card(), 0);
+                ui_apply_card_surface(btn_pump, 0);
                 lv_obj_set_style_border_color(btn_pump, ui_theme_border(), 0);
+                lv_obj_set_style_border_width(btn_pump, ui_border_width(), 0);
                 ui_text_color_if_changed(lbl_pump, ui_theme_btn_text());
             }
         }
@@ -88,12 +88,12 @@ static void update_water_button_visuals(bool force = false) {
         if (force || (int)on != last_drain_state) {
             last_drain_state = (int)on;
             if (on) {
-                lv_obj_set_style_bg_color(btn_drain, lv_color_hex(UI_COLOR_WARNING), 0);
-                lv_obj_set_style_border_color(btn_drain, lv_color_hex(0xfbbf24), 0);
-                ui_text_color_if_changed(lbl_drain, ui_theme_btn_active_text());
+                ui_apply_soft_active_surface(btn_drain, lv_color_hex(UI_COLOR_WARNING), 0);
+                ui_text_color_if_changed(lbl_drain, ui_theme_text());
             } else {
-                lv_obj_set_style_bg_color(btn_drain, ui_theme_card(), 0);
+                ui_apply_card_surface(btn_drain, 0);
                 lv_obj_set_style_border_color(btn_drain, ui_theme_border(), 0);
+                lv_obj_set_style_border_width(btn_drain, ui_border_width(), 0);
                 ui_text_color_if_changed(lbl_drain, ui_theme_btn_text());
             }
         }
@@ -204,10 +204,16 @@ void ui_build_water(lv_obj_t *parent) {
     bool has_drain = (state.drain_relay >= 0 && state.drain_relay < 24);
     bool has_any_btn = has_pump || has_drain;
 
-    // Card height: 286px when action buttons exist; 356px when no buttons (full card)
-    lv_coord_t card_h = has_any_btn ? 286 : 356;
-    lv_obj_t *card_tanks = ui_create_card(parent, 440, card_h);
-    lv_obj_align(card_tanks, LV_ALIGN_TOP_MID, 0, 0);
+    // Frameless tank area directly on page background for a cleaner, more open look
+    const lv_coord_t cw = UiLayout::content_width;
+    lv_coord_t area_h = has_any_btn ? 286 : 356;
+    lv_obj_t *cont_tanks = lv_obj_create(parent);
+    lv_obj_set_size(cont_tanks, cw, area_h);
+    lv_obj_align(cont_tanks, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_style_bg_opa(cont_tanks, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(cont_tanks, 0, 0);
+    lv_obj_set_style_pad_all(cont_tanks, 0, 0);
+    lv_obj_clear_flag(cont_tanks, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_color_t tank_colors[] = {
         ui_theme_tank(),              // Frischwasser (Theme Tank Color)
@@ -217,10 +223,11 @@ void ui_build_water(lv_obj_t *parent) {
     };
 
     int num_active = constrain(state.tank_count, 1, 4);
-    // Inner card width is 440 - 24 = 416px
-    int col_width = 416 / num_active;
-    int bar_w = (num_active == 1) ? 96 : (num_active == 2 ? 80 : (num_active == 3 ? 62 : 48));
-    int bar_h = has_any_btn ? 160 : 200;
+    int col_width = cw / num_active;
+    int bar_w = UiLayout::is_widescreen
+        ? ((num_active == 1) ? 124 : (num_active == 2 ? 112 : (num_active == 3 ? 96 : 82)))
+        : ((num_active == 1) ? 104 : (num_active == 2 ? 86 : (num_active == 3 ? 68 : 54)));
+    int bar_h = has_any_btn ? 176 : 228;
 
     for (int i = 0; i < num_active; i++) {
         state.tank_enabled[i] = true;
@@ -228,7 +235,7 @@ void ui_build_water(lv_obj_t *parent) {
         int center_x = col_x + (col_width / 2);
 
         // 1. Tank Name
-        lbl_tanks_name[i] = lv_label_create(card_tanks);
+        lbl_tanks_name[i] = lv_label_create(cont_tanks);
         String name = state.tank_names[i];
         if (name.length() == 0) name = "Tank " + String(i + 1);
         last_tank_names[i] = name;
@@ -237,28 +244,27 @@ void ui_build_water(lv_obj_t *parent) {
         lv_obj_set_style_text_color(lbl_tanks_name[i], ui_theme_text(), 0);
         lv_obj_set_width(lbl_tanks_name[i], col_width);
         lv_obj_set_style_text_align(lbl_tanks_name[i], LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_align(lbl_tanks_name[i], LV_ALIGN_TOP_LEFT, col_x, 8);
+        lv_obj_align(lbl_tanks_name[i], LV_ALIGN_TOP_LEFT, col_x, 6);
 
         // 2. Vertical Tank Bar
-        bar_tanks[i] = lv_bar_create(card_tanks);
+        bar_tanks[i] = lv_bar_create(cont_tanks);
         lv_obj_set_size(bar_tanks[i], bar_w, bar_h);
-        lv_obj_align(bar_tanks[i], LV_ALIGN_TOP_LEFT, center_x - (bar_w / 2), 32);
+        lv_obj_align(bar_tanks[i], LV_ALIGN_TOP_LEFT, center_x - (bar_w / 2), 34);
         lv_bar_set_range(bar_tanks[i], 0, 100);
         lv_bar_set_value(bar_tanks[i], 0, LV_ANIM_OFF);
         
         lv_obj_set_style_radius(bar_tanks[i], ui_radius_card(), LV_PART_MAIN);
         lv_obj_set_style_radius(bar_tanks[i], ui_radius_card(), LV_PART_INDICATOR);
-        lv_obj_set_style_bg_color(bar_tanks[i], ui_theme_track(), LV_PART_MAIN);
-        lv_obj_set_style_border_width(bar_tanks[i], 1, LV_PART_MAIN);
+        lv_obj_set_style_bg_color(bar_tanks[i], ui_theme_card(), LV_PART_MAIN);
+        lv_obj_set_style_border_width(bar_tanks[i], ui_border_width(), LV_PART_MAIN);
         lv_obj_set_style_border_color(bar_tanks[i], ui_theme_border(), LV_PART_MAIN);
         lv_obj_set_style_bg_color(bar_tanks[i], tank_colors[i], LV_PART_INDICATOR);
-        lv_obj_set_style_bg_grad_color(bar_tanks[i], lv_color_lighten(tank_colors[i], 50), LV_PART_INDICATOR);
-        lv_obj_set_style_bg_grad_dir(bar_tanks[i], LV_GRAD_DIR_VER, LV_PART_INDICATOR);
+        lv_obj_set_style_bg_grad_dir(bar_tanks[i], LV_GRAD_DIR_NONE, LV_PART_INDICATOR);
         lv_obj_set_style_anim_time(bar_tanks[i], 1200, LV_PART_MAIN);
 
         // 3. Percentage Label
-        int pct_y = 32 + bar_h + 6;
-        lbl_tanks_pct[i] = lv_label_create(card_tanks);
+        int pct_y = 34 + bar_h + 10;
+        lbl_tanks_pct[i] = lv_label_create(cont_tanks);
         lv_obj_set_style_text_font(lbl_tanks_pct[i], &lv_font_montserrat_18, 0);
         lv_obj_set_style_text_color(lbl_tanks_pct[i], ui_theme_text(), 0);
         lv_obj_set_width(lbl_tanks_pct[i], col_width);
@@ -269,7 +275,7 @@ void ui_build_water(lv_obj_t *parent) {
         // 4. Liters Label (optional, larger font 16)
         if (state.tank_show_liters) {
             int lit_y = pct_y + 24;
-            lbl_tanks_liters[i] = lv_label_create(card_tanks);
+            lbl_tanks_liters[i] = lv_label_create(cont_tanks);
             lv_obj_set_style_text_font(lbl_tanks_liters[i], &lv_font_montserrat_16, 0);
             lv_obj_set_style_text_color(lbl_tanks_liters[i], ui_theme_muted(), 0);
             lv_obj_set_width(lbl_tanks_liters[i], col_width);
@@ -288,13 +294,14 @@ void ui_build_water(lv_obj_t *parent) {
     // ==========================================
     // 2. Action Buttons
     // ==========================================
+    const lv_coord_t half_btn_w = (cw - 12) / 2;
     if (has_pump && has_drain) {
-        // Both buttons (214px each)
+        // Both buttons
         btn_pump = lv_btn_create(parent);
-        lv_obj_set_size(btn_pump, 214, 64);
+        lv_obj_set_size(btn_pump, half_btn_w, 64);
         lv_obj_align(btn_pump, LV_ALIGN_BOTTOM_LEFT, 0, 0);
         lv_obj_set_style_radius(btn_pump, ui_radius_button(), 0);
-        lv_obj_set_style_border_width(btn_pump, 1, 0);
+        lv_obj_set_style_border_width(btn_pump, ui_border_width(), 0);
         lv_obj_set_style_shadow_width(btn_pump, 0, 0);
 
         lbl_pump = lv_label_create(btn_pump);
@@ -306,10 +313,10 @@ void ui_build_water(lv_obj_t *parent) {
         lv_obj_add_event_cb(btn_pump, water_btn_event_cb, LV_EVENT_ALL, (void*)(intptr_t)0);
 
         btn_drain = lv_btn_create(parent);
-        lv_obj_set_size(btn_drain, 214, 64);
+        lv_obj_set_size(btn_drain, half_btn_w, 64);
         lv_obj_align(btn_drain, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
         lv_obj_set_style_radius(btn_drain, ui_radius_button(), 0);
-        lv_obj_set_style_border_width(btn_drain, 1, 0);
+        lv_obj_set_style_border_width(btn_drain, ui_border_width(), 0);
         lv_obj_set_style_shadow_width(btn_drain, 0, 0);
 
         lbl_drain = lv_label_create(btn_drain);
@@ -321,12 +328,12 @@ void ui_build_water(lv_obj_t *parent) {
         lv_obj_add_event_cb(btn_drain, water_btn_event_cb, LV_EVENT_ALL, (void*)(intptr_t)1);
 
     } else if (has_pump) {
-        // Only pump button (440px wide, centered)
+        // Only pump button (full width, centered)
         btn_pump = lv_btn_create(parent);
-        lv_obj_set_size(btn_pump, 440, 64);
+        lv_obj_set_size(btn_pump, cw, 64);
         lv_obj_align(btn_pump, LV_ALIGN_BOTTOM_MID, 0, 0);
         lv_obj_set_style_radius(btn_pump, ui_radius_button(), 0);
-        lv_obj_set_style_border_width(btn_pump, 1, 0);
+        lv_obj_set_style_border_width(btn_pump, ui_border_width(), 0);
         lv_obj_set_style_shadow_width(btn_pump, 0, 0);
 
         lbl_pump = lv_label_create(btn_pump);
@@ -338,12 +345,12 @@ void ui_build_water(lv_obj_t *parent) {
         lv_obj_add_event_cb(btn_pump, water_btn_event_cb, LV_EVENT_ALL, (void*)(intptr_t)0);
 
     } else if (has_drain) {
-        // Only drain button (440px wide, centered)
+        // Only drain button (full width, centered)
         btn_drain = lv_btn_create(parent);
-        lv_obj_set_size(btn_drain, 440, 64);
+        lv_obj_set_size(btn_drain, cw, 64);
         lv_obj_align(btn_drain, LV_ALIGN_BOTTOM_MID, 0, 0);
         lv_obj_set_style_radius(btn_drain, ui_radius_button(), 0);
-        lv_obj_set_style_border_width(btn_drain, 1, 0);
+        lv_obj_set_style_border_width(btn_drain, ui_border_width(), 0);
         lv_obj_set_style_shadow_width(btn_drain, 0, 0);
 
         lbl_drain = lv_label_create(btn_drain);

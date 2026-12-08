@@ -122,9 +122,10 @@ void ui_build_level(lv_obj_t *parent) {
     lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
 
     // =========================================================================
-    // Main Card (440 x 360 px)
+    // Main Card (440 x 360 on 4", 760 x 360 on 7")
     // =========================================================================
-    card_level_main = ui_create_card(parent, 440, 360);
+    const bool wide = UiLayout::is_widescreen;
+    card_level_main = ui_create_card(parent, UiLayout::content_width, 360);
     lv_obj_align(card_level_main, LV_ALIGN_CENTER, 0, 0);
     lv_obj_set_style_pad_all(card_level_main, 12, 0);
 
@@ -138,14 +139,14 @@ void ui_build_level(lv_obj_t *parent) {
     // =========================================================================
     // Left Side: 2D Circular Bubble Level (Dosenlibelle)
     // =========================================================================
-    // Outer circular container: 180x180 px
+    // Outer circular container: 180x180 px (centered generously in left half on 7")
     bubble_container = lv_obj_create(card_level_main);
     lv_obj_set_size(bubble_container, 180, 180);
     lv_obj_set_style_radius(bubble_container, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(bubble_container, state.dark_mode ? lv_color_hex(0x13171f) : lv_color_hex(0xe2e8f0), 0);
     lv_obj_set_style_border_width(bubble_container, 3, 0);
     lv_obj_set_style_border_color(bubble_container, ui_theme_border(), 0);
-    lv_obj_align(bubble_container, LV_ALIGN_TOP_LEFT, 8, 36);
+    lv_obj_align(bubble_container, LV_ALIGN_TOP_LEFT, wide ? 64 : 8, 36);
     lv_obj_clear_flag(bubble_container, LV_OBJ_FLAG_SCROLLABLE);
 
     // Crosshair Lines
@@ -197,38 +198,44 @@ void ui_build_level(lv_obj_t *parent) {
     lv_obj_set_style_text_color(lbl_pitch_title, ui_theme_muted(), 0);
     lv_obj_align(lbl_pitch_title, LV_ALIGN_TOP_LEFT, 206, 36);
 
+    const lv_coord_t rx = wide ? 340 : 206;
+    const lv_coord_t rvx = wide ? 485 : 335;
+
     lbl_pitch_val = lv_label_create(card_level_main);
     lv_label_set_text(lbl_pitch_val, "+0.0 deg");
     lv_obj_set_style_text_font(lbl_pitch_val, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_pitch_val, ui_theme_text(), 0);
-    lv_obj_align(lbl_pitch_val, LV_ALIGN_TOP_LEFT, 335, 36);
+    lv_obj_align(lbl_pitch_val, LV_ALIGN_TOP_LEFT, rvx, 36);
 
     lv_obj_t *lbl_roll_title = lv_label_create(card_level_main);
     lv_label_set_text(lbl_roll_title, "Neigung Quer:");
     lv_obj_set_style_text_font(lbl_roll_title, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(lbl_roll_title, ui_theme_muted(), 0);
-    lv_obj_align(lbl_roll_title, LV_ALIGN_TOP_LEFT, 206, 60);
+    lv_obj_align(lbl_roll_title, LV_ALIGN_TOP_LEFT, rx, 60);
 
     lbl_roll_val = lv_label_create(card_level_main);
     lv_label_set_text(lbl_roll_val, "+0.0 deg");
     lv_obj_set_style_text_font(lbl_roll_val, &lv_font_montserrat_16, 0);
     lv_obj_set_style_text_color(lbl_roll_val, ui_theme_text(), 0);
-    lv_obj_align(lbl_roll_val, LV_ALIGN_TOP_LEFT, 335, 60);
+    lv_obj_align(lbl_roll_val, LV_ALIGN_TOP_LEFT, rvx, 60);
 
     // 4-Wheel Graphic Box (stylized van top-view)
+    const lv_coord_t van_w = wide ? 380 : 204;
+    const lv_coord_t wheel_w = wide ? 176 : 90;
+    const lv_coord_t wheel_x2 = wide ? 196 : 106;
     lv_obj_t *van_box = lv_obj_create(card_level_main);
-    lv_obj_set_size(van_box, 204, 140);
+    lv_obj_set_size(van_box, van_w, 140);
     lv_obj_set_style_radius(van_box, 10, 0);
     lv_obj_set_style_bg_color(van_box, state.dark_mode ? lv_color_hex(0x181c24) : lv_color_hex(0xf8fafc), 0);
     lv_obj_set_style_border_width(van_box, 1, 0);
     lv_obj_set_style_border_color(van_box, ui_theme_border(), 0);
     lv_obj_set_style_pad_all(van_box, 0, 0);
-    lv_obj_align(van_box, LV_ALIGN_TOP_LEFT, 206, 88);
+    lv_obj_align(van_box, LV_ALIGN_TOP_LEFT, rx, 88);
     lv_obj_clear_flag(van_box, LV_OBJ_FLAG_SCROLLABLE);
 
-    auto create_wheel = [van_box](const char *pos, int x, int y) -> lv_obj_t* {
+    auto create_wheel = [van_box, wheel_w](const char *pos, int x, int y) -> lv_obj_t* {
         lv_obj_t *c = lv_obj_create(van_box);
-        lv_obj_set_size(c, 90, 58);
+        lv_obj_set_size(c, wheel_w, 58);
         lv_obj_set_style_radius(c, 8, 0);
         lv_obj_set_style_bg_color(c, ui_theme_card(), 0);
         lv_obj_set_style_border_width(c, 1, 0);
@@ -241,7 +248,7 @@ void ui_build_level(lv_obj_t *parent) {
         lv_label_set_text(lt, pos);
         lv_obj_set_style_text_font(lt, &lv_font_montserrat_12, 0);
         lv_obj_set_style_text_color(lt, ui_theme_muted(), 0);
-        lv_obj_set_width(lt, 90);
+        lv_obj_set_width(lt, wheel_w);
         lv_obj_set_style_text_align(lt, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(lt, LV_ALIGN_TOP_MID, 0, 6);
 
@@ -249,16 +256,16 @@ void ui_build_level(lv_obj_t *parent) {
         lv_label_set_text(lv, "OK");
         lv_obj_set_style_text_font(lv, &lv_font_montserrat_16, 0);
         lv_obj_set_style_text_color(lv, lv_color_hex(UI_COLOR_SUCCESS), 0);
-        lv_obj_set_width(lv, 90);
+        lv_obj_set_width(lv, wheel_w);
         lv_obj_set_style_text_align(lv, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_align(lv, LV_ALIGN_BOTTOM_MID, 0, -8);
         return lv;
     };
 
     lbl_wheel_fl = create_wheel("Vorne L", 8, 8);
-    lbl_wheel_fr = create_wheel("Vorne R", 106, 8);
+    lbl_wheel_fr = create_wheel("Vorne R", wheel_x2, 8);
     lbl_wheel_rl = create_wheel("Hinten L", 8, 74);
-    lbl_wheel_rr = create_wheel("Hinten R", 106, 74);
+    lbl_wheel_rr = create_wheel("Hinten R", wheel_x2, 74);
 
     // =========================================================================
     // Bottom Action: Tare / Calibrate Button & Confirmation

@@ -9,7 +9,8 @@
 #include "HWCDC.h"
 #include "TouchDrvGT911.hpp"
 #include <Wire.h>
-#include "WS_CH32_IO.h"
+#include "board_config.h"
+#include "board_hal.h"
 #include "ui_main.h"
 #include "http_handler.h"
 #include "system_state.h"
@@ -36,23 +37,33 @@ uint32_t screenWidth;
 uint32_t screenHeight;
 static lv_disp_draw_buf_t draw_buf;
 
-// Display Bus & RGB Panel Configuration for Waveshare ESP32-S3-Touch-LCD-4 (480x480 ST7701S)
+// Display Bus & RGB Panel Configuration (selected via board_config.h)
+#if BOARD_HAS_SPI_PANEL_INIT
 Arduino_DataBus *bus = new Arduino_SWSPI(
-    GFX_NOT_DEFINED /* DC */, 42 /* CS */,
-    2 /* SCK */, 1 /* MOSI */, GFX_NOT_DEFINED /* MISO */);
+    GFX_NOT_DEFINED /* DC */, BOARD_LCD_SPI_CS /* CS */,
+    BOARD_LCD_SPI_SCK /* SCK */, BOARD_LCD_SPI_MOSI /* MOSI */, GFX_NOT_DEFINED /* MISO */);
+#else
+Arduino_DataBus *bus = nullptr;
+#endif
 
 CamperRGBPanel *rgbpanel = new CamperRGBPanel(
-    40 /* DE */, 39 /* VSYNC */, 38 /* HSYNC */, 41 /* PCLK */,
-    46 /* R0 */, 3 /* R1 */, 8 /* R2 */, 18 /* R3 */, 17 /* R4 */,
-    14 /* G0 */, 13 /* G1 */, 12 /* G2 */, 11 /* G3 */, 10 /* G4 */, 9 /* G5 */,
-    5 /* B0 */, 45 /* B1 */, 48 /* B2 */, 47 /* B3 */, 21 /* B4 */,
-    1 /* hsync_polarity */, 10 /* hsync_front_porch */, 8 /* hsync_pulse_width */, 50 /* hsync_back_porch */,
-    1 /* vsync_polarity */, 10 /* vsync_front_porch */, 8 /* vsync_pulse_width */, 20 /* vsync_back_porch */,
-    0 /* pclk_active_neg */, 12000000 /* prefer_speed: restore original panel timing */);
+    BOARD_RGB_DE /* DE */, BOARD_RGB_VSYNC /* VSYNC */, BOARD_RGB_HSYNC /* HSYNC */, BOARD_RGB_PCLK /* PCLK */,
+    BOARD_RGB_R0 /* R0 */, BOARD_RGB_R1 /* R1 */, BOARD_RGB_R2 /* R2 */, BOARD_RGB_R3 /* R3 */, BOARD_RGB_R4 /* R4 */,
+    BOARD_RGB_G0 /* G0 */, BOARD_RGB_G1 /* G1 */, BOARD_RGB_G2 /* G2 */, BOARD_RGB_G3 /* G3 */, BOARD_RGB_G4 /* G4 */, BOARD_RGB_G5 /* G5 */,
+    BOARD_RGB_B0 /* B0 */, BOARD_RGB_B1 /* B1 */, BOARD_RGB_B2 /* B2 */, BOARD_RGB_B3 /* B3 */, BOARD_RGB_B4 /* B4 */,
+    BOARD_RGB_HSYNC_POLARITY, BOARD_RGB_HSYNC_FRONT_PORCH, BOARD_RGB_HSYNC_PULSE_WIDTH, BOARD_RGB_HSYNC_BACK_PORCH,
+    BOARD_RGB_VSYNC_POLARITY, BOARD_RGB_VSYNC_FRONT_PORCH, BOARD_RGB_VSYNC_PULSE_WIDTH, BOARD_RGB_VSYNC_BACK_PORCH,
+    BOARD_RGB_PCLK_ACTIVE_NEG, BOARD_RGB_PCLK_HZ);
 
+#if BOARD_HAS_SPI_PANEL_INIT
 CamperRGBDisplay *gfx = new CamperRGBDisplay(
-    480 /* width */, 480 /* height */, rgbpanel, 2 /* rotation */, true /* auto_flush */,
+    BOARD_SCREEN_WIDTH /* width */, BOARD_SCREEN_HEIGHT /* height */, rgbpanel, BOARD_DEFAULT_ROTATION /* rotation */, true /* auto_flush */,
     bus, GFX_NOT_DEFINED /* RST */, st7701_type1_init_operations, sizeof(st7701_type1_init_operations));
+#else
+CamperRGBDisplay *gfx = new CamperRGBDisplay(
+    BOARD_SCREEN_WIDTH /* width */, BOARD_SCREEN_HEIGHT /* height */, rgbpanel, BOARD_DEFAULT_ROTATION /* rotation */, true /* auto_flush */,
+    nullptr, GFX_NOT_DEFINED /* RST */, nullptr, 0);
+#endif
 
 #if LV_USE_LOG != 0
 void my_print(const char *buf) {
@@ -87,7 +98,11 @@ bool touch_input_enabled = true;
 bool touch_is_pressed = false;
 lv_point_t touch_last_point = {0, 0};
 
-static void st7701_panel_sleep(bool sleep) {
+static bool touch_debug_verbose = false;
+static uint8_t touch_boot_log_remaining = 5;
+
+static void board_panel_sleep(bool sleep) {
+#if BOARD_HAS_SPI_PANEL_INIT
     if (!bus) return;
     if (sleep) {
         bus->sendCommand(0x28); // Display Off
@@ -98,6 +113,9 @@ static void st7701_panel_sleep(bool sleep) {
         delay(20);
         bus->sendCommand(0x29); // Display On
     }
+#else
+    (void)sleep;
+#endif
 }
 
 static lv_indev_t *touch_indev = nullptr;
@@ -159,11 +177,27 @@ void my_touchpad_read(lv_indev_drv_t *, lv_indev_data_t *data) {
             (touched && (x[0] < 0 || y[0] < 0 || x[0] >= gfx->width() || y[0] >= gfx->height()))) {
             fresh = false; // Bad frames cannot move the pointer or create a click.
         } else if (touched) {
-            int16_t tx = x[0], ty = y[0];
+            int16_t raw_x = x[0], raw_y = y[0];
+            int16_t tx = raw_x, ty = raw_y;
+#if BOARD_TOUCH_SWAP_XY
+            int16_t tmp = tx; tx = ty; ty = tmp;
+#endif
+#if BOARD_TOUCH_INVERT_X
+            tx = gfx->width() - 1 - tx;
+#endif
+#if BOARD_TOUCH_INVERT_Y
+            ty = gfx->height() - 1 - ty;
+#endif
             switch (gfx->getRotation()) {
-                case 1: tx = y[0]; ty = gfx->height() - 1 - x[0]; break;
-                case 2: tx = gfx->width() - 1 - x[0]; ty = gfx->height() - 1 - y[0]; break;
-                case 3: tx = gfx->width() - 1 - y[0]; ty = x[0]; break;
+                case 1: tx = raw_y; ty = gfx->height() - 1 - raw_x; break;
+                case 2: tx = gfx->width() - 1 - raw_x; ty = gfx->height() - 1 - raw_y; break;
+                case 3: tx = gfx->width() - 1 - raw_y; ty = raw_x; break;
+            }
+            if (touch_debug_verbose || touch_boot_log_remaining > 0) {
+                if (!touch_debug_verbose && touch_boot_log_remaining > 0) touch_boot_log_remaining--;
+                USBSerial.printf("[TOUCH-DBG] raw=(%d,%d) -> mapped=(%d,%d) rot=%u screen=%dx%d\n",
+                                 raw_x, raw_y, tx, ty, (unsigned)gfx->getRotation(),
+                                 (int)gfx->width(), (int)gfx->height());
             }
             last_valid_point = {tx, ty}; data->point = last_valid_point;
             touch_last_point = last_valid_point;
@@ -176,8 +210,8 @@ void my_touchpad_read(lv_indev_drv_t *, lv_indev_data_t *data) {
             } else if (!display_is_on) {
                 display_is_on = true;
                 ignore_touch_until_release = true;
-                st7701_panel_sleep(false);
-                WS_CH32_IO::setPwm(Wire, ui_screensaver_brightness_to_pwm(state.display_brightness));
+                board_panel_sleep(false);
+                board_backlight_set_brightness(state.display_brightness);
                 lv_disp_trig_activity(nullptr);
             }
         }
@@ -358,8 +392,34 @@ void my_touchpad_read(lv_indev_drv_t *, lv_indev_data_t *data) {
     was_pressed = touch_is_pressed;
 }
 
+static void print_board_diagnostics() {
+    const uint32_t internal_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const uint32_t psram_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    USBSerial.println("========== CAMPERUI HARDWARE DIAGNOSTICS ==========");
+    USBSerial.printf("[DIAG] Firmware: %s | Board: %s (%s)\n", CAMPERUI_VERSION, BOARD_ID, BOARD_DISPLAY_NAME);
+    USBSerial.printf("[DIAG] Screen: %ux%u | Rot=%u | PCLK=%ld Hz | Bounce=%d lines | DoubleFB=%s\n",
+                     (unsigned)screenWidth, (unsigned)screenHeight,
+                     (unsigned)(gfx ? gfx->getRotation() : 0),
+                     (long)BOARD_RGB_PCLK_HZ, (int)BOARD_RGB_BOUNCE_LINES,
+                     (gfx && gfx->isDoubleBuffered()) ? "ON" : "OFF");
+    USBSerial.printf("[DIAG] I2C: SDA=%d SCL=%d @ %lu Hz | GT911=%s (addr=0x%02X, INT=%d)\n",
+                     BOARD_I2C_SDA, BOARD_I2C_SCL, (unsigned long)BOARD_I2C_FREQ,
+                     gt911_available ? "OK" : "MISSING", (unsigned)gt911_i2c_addr, BOARD_TOUCH_INT);
+    USBSerial.printf("[DIAG] Features: PWM_BL=%d SPI_INIT=%d BAT_ADC=%d BUZZER=%d\n",
+                     BOARD_HAS_PWM_BACKLIGHT, BOARD_HAS_SPI_PANEL_INIT,
+                     BOARD_HAS_BATTERY_ADC, BOARD_HAS_BUZZER);
+    USBSerial.printf("[DIAG] SRAM free=%u largest=%u | PSRAM total=%u free=%u | Flash=%u MB\n",
+                     (unsigned)heap_caps_get_free_size(internal_caps),
+                     (unsigned)heap_caps_get_largest_free_block(internal_caps),
+                     (unsigned)heap_caps_get_total_size(psram_caps),
+                     (unsigned)heap_caps_get_free_size(psram_caps),
+                     (unsigned)(ESP.getFlashChipSize() / (1024U * 1024U)));
+    USBSerial.println("===================================================");
+}
+
 void i2c_scan() {
-    USBSerial.println("Scanning I2C bus...");
+    USBSerial.printf("Scanning I2C bus (SDA=%d, SCL=%d)...\n", BOARD_I2C_SDA, BOARD_I2C_SCL);
+    String found_list;
     byte error, address;
     int nDevices = 0;
 
@@ -368,42 +428,44 @@ void i2c_scan() {
         error = Wire.endTransmission();
 
         if (error == 0) {
-            USBSerial.print("I2C device found at 0x");
-            if (address < 16) USBSerial.print("0");
-            USBSerial.println(address, HEX);
+            char hexbuf[8];
+            snprintf(hexbuf, sizeof(hexbuf), "0x%02X", address);
+            if (found_list.length() > 0) found_list += ", ";
+            found_list += hexbuf;
+            USBSerial.printf("I2C device found at %s\n", hexbuf);
             nDevices++;
 
             if (address == GT911_SLAVE_ADDRESS_L || address == GT911_SLAVE_ADDRESS_H) {
                 gt911_i2c_addr = address;
-                USBSerial.print("Found GT911 candidate: 0x");
-                USBSerial.println(address, HEX);
+                USBSerial.printf("Found GT911 candidate: %s\n", hexbuf);
             }
         }
     }
     if (nDevices == 0) {
-        USBSerial.println("No I2C devices found");
+        USBSerial.println("[I2C] No I2C devices found!");
+    } else {
+        USBSerial.printf("[I2C] Summary (%d found): %s\n", nDevices, found_list.c_str());
     }
 }
 
 bool init_gt911_with_probe(int sda_pin, int scl_pin) {
-    // Note: TwoWire was already initialized by WS_CH32_IO::begin() at 400kHz.
+    // Note: TwoWire was already initialized by board_io_init() at 400kHz.
     // Avoid redundant Wire.begin() which would reset bus timing.
     delay(20);
 
     i2c_scan();
 
     if (gt911_i2c_addr == 0) {
-        USBSerial.println("GT911 not found in I2C scan");
+        USBSerial.println("[TOUCH] GT911 not found in I2C scan (expected 0x5D or 0x14)");
         return false;
     }
 
     GT911.setPins(-1, -1);
     if (GT911.begin(Wire, gt911_i2c_addr, sda_pin, scl_pin)) {
-        USBSerial.print("GT911 initialized at 0x");
-        USBSerial.println(gt911_i2c_addr, HEX);
+        USBSerial.printf("[TOUCH] GT911 initialized OK at 0x%02X\n", (unsigned)gt911_i2c_addr);
         return true;
     } else {
-        USBSerial.println("Failed to init GT911");
+        USBSerial.printf("[TOUCH] Failed to init GT911 at 0x%02X\n", (unsigned)gt911_i2c_addr);
         return false;
     }
 }
@@ -420,9 +482,10 @@ void setup() {
     USBSerial.setTxTimeoutMs(0); // Never block if USB CDC host is not actively reading
     delay(200);
     USBSerial.println("\n--- Waveshare ESP32-S3 CamperUI Starting ---");
+    USBSerial.printf("Board Target: %s (%s)\n", BOARD_ID, BOARD_DISPLAY_NAME);
     USBSerial.printf("CPU frequency: %u MHz\n", (unsigned)getCpuFrequencyMhz());
-    USBSerial.printf("[BUILD] Firmware: %s | Arduino-ESP32: %s | ESP-IDF: %s\n",
-                     CAMPERUI_VERSION, ESP_ARDUINO_VERSION_STR, ESP.getSdkVersion());
+    USBSerial.printf("[BUILD] Firmware: %s (%s) | Arduino-ESP32: %s | ESP-IDF: %s\n",
+                     CAMPERUI_VERSION, BOARD_ID, ESP_ARDUINO_VERSION_STR, ESP.getSdkVersion());
 
     state_init();
     display_battery_init();
@@ -430,21 +493,19 @@ void setup() {
     energy_history_init();
     http_init();
 
-    // Initialize CH32V003 IO expander (powers on LCD and resets GT911/ST7701S)
-    if (!WS_CH32_IO::begin(Wire, WS_CH32_IO::DEFAULT_I2C_SDA, WS_CH32_IO::DEFAULT_I2C_SCL,
-                           WS_CH32_IO::DEFAULT_I2C_FREQ, &USBSerial)) {
-        USBSerial.println("CH32V003 IO expander init failed");
+    // Initialize board IO expander (CH32V003 on 4", CH422G on 7")
+    bool io_ok = board_io_init(&USBSerial);
+    if (!io_ok) {
+        USBSerial.printf("[IO] Board IO expander init FAILED (board=%s)\n", BOARD_ID);
     } else {
-        USBSerial.println("CH32V003 IO expander initialized");
+        USBSerial.printf("[IO] Board IO expander initialized OK (board=%s)\n", BOARD_ID);
         delay(20);
-        USBSerial.printf("Setting PWM to %d\n", state.display_brightness);
-        uint8_t pwm = ui_screensaver_brightness_to_pwm(state.display_brightness);
-        WS_CH32_IO::setPwm(Wire, pwm);
+        board_backlight_set_brightness(state.display_brightness);
         buzzer_init();
     }
 
     // Initialize Touch Controller GT911
-    gt911_available = init_gt911_with_probe(15, 7);
+    gt911_available = init_gt911_with_probe(BOARD_I2C_SDA, BOARD_I2C_SCL);
     if (gt911_available) {
         GT911.setMaxTouchPoint(1);
     } else {
@@ -459,28 +520,29 @@ void setup() {
     screenWidth = gfx->width();
     screenHeight = gfx->height();
 
-    // Re-affirm backlight PWM now that the ST7701S panel is fully initialized
-    {
-        uint8_t pwm = ui_screensaver_brightness_to_pwm(state.display_brightness);
-        WS_CH32_IO::setPwm(Wire, pwm);
-    }
+    // Re-affirm backlight after panel initialization
+    board_backlight_set_brightness(state.display_brightness);
 
     // Initialize LVGL and allocate internal SRAM draw buffers BEFORE WiFi and
-    // background tasks fragment internal heap, guaranteeing 2x 20-line double buffering.
+    // background tasks fragment internal heap.
     lv_init();
 
     const uint32_t internal_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-    uint32_t buf_lines = 20;
+    uint32_t buf_lines = BOARD_LVGL_DRAW_LINES;
     uint32_t buf_size = screenWidth * buf_lines;
     lv_color_t *buf1 = (lv_color_t *)heap_caps_malloc(buf_size * sizeof(lv_color_t), internal_caps);
     lv_color_t *buf2 = (lv_color_t *)heap_caps_malloc(buf_size * sizeof(lv_color_t), internal_caps);
     if (!buf2 && buf1) {
-        // Fall back to 16 lines if 20-line double-buffer didn't fit
         heap_caps_free(buf1);
-        buf_lines = 16;
+        buf_lines = (BOARD_LVGL_DRAW_LINES > 12) ? 12 : 8;
         buf_size = screenWidth * buf_lines;
         buf1 = (lv_color_t *)heap_caps_malloc(buf_size * sizeof(lv_color_t), internal_caps);
         buf2 = (lv_color_t *)heap_caps_malloc(buf_size * sizeof(lv_color_t), internal_caps);
+    }
+    if (!buf1) {
+        buf_lines = 8;
+        buf_size = screenWidth * buf_lines;
+        buf1 = (lv_color_t *)heap_caps_malloc(buf_size * sizeof(lv_color_t), internal_caps);
     }
     if (!buf1) {
         USBSerial.println("[DISPLAY " CAMPERUI_VERSION "] FATAL: internal LVGL draw buffer allocation failed");
@@ -545,14 +607,10 @@ void setup() {
 
     // Report memory after UI construction; the data worker started earlier.
 
-    USBSerial.printf("[DISPLAY " CAMPERUI_VERSION "] Internal heap after startup: free=%u largest=%u bytes\n",
-                     (unsigned)heap_caps_get_free_size(internal_caps),
-                     (unsigned)heap_caps_get_largest_free_block(internal_caps));
+    print_board_diagnostics();
 
     USBSerial.println("CamperUI ready!");
-    USBSerial.println("[DISPLAY " CAMPERUI_VERSION "] Adaptive internal draw buffer active; f=framebuffer cache flush, s=RGB resync");
-    USBSerial.printf("[DISPLAY " CAMPERUI_VERSION "] RGB pixel clock: 12 MHz | double_fb=%s (VSYNC anti-tearing)\n", gfx->isDoubleBuffered() ? "ON" : "OFF");
-    USBSerial.println("[TOUCH " CAMPERUI_VERSION "] n=geometry/memory, t=touch on/off, r=full screen redraw");
+    USBSerial.println("[DISPLAY " CAMPERUI_VERSION "] Serial commands: i=hardware diagnostics, v=touch debug log, s=RGB resync, f=cache flush, r=redraw, n=nav/mem, t=touch on/off");
 }
 
 static uint32_t last_ui_update = 0;
@@ -588,8 +646,8 @@ void loop() {
             }
         } else if (display_is_on) {
             display_is_on = false;
-            WS_CH32_IO::setPwm(Wire, 255); // 255 is OFF for inverted PWM
-            st7701_panel_sleep(true);
+            board_backlight_off();
+            board_panel_sleep(true);
         }
     }
 
@@ -597,6 +655,14 @@ void loop() {
         char c = USBSerial.read();
         if (improv_serial_process_char(c)) {
             continue;
+        }
+        if (c == 'i' || c == 'I') {
+            print_board_diagnostics();
+            i2c_scan();
+        }
+        if (c == 'v' || c == 'V') {
+            touch_debug_verbose = !touch_debug_verbose;
+            USBSerial.printf("[TOUCH-DBG] Verbose touch logging: %s\n", touch_debug_verbose ? "ON" : "OFF");
         }
         if (c == 't' || c == 'T') {
             touch_input_enabled = !touch_input_enabled;
@@ -655,8 +721,9 @@ void loop() {
         }
         if (c == 'p' || c == 'P') {
             int val = USBSerial.parseInt();
-            WS_CH32_IO::setPwm(Wire, val);
-            USBSerial.printf("[PWM] Set raw PWM to %d (duty %d%%)\n", val, (255 - val) * 100 / 255);
+            if (val <= 0) board_backlight_off();
+            else board_backlight_set_brightness(constrain(val, 1, 100));
+            USBSerial.printf("[BL] Set backlight to %d%%\n", val);
         }
     }
 

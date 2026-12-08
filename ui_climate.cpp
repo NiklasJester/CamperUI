@@ -1,11 +1,13 @@
 #include "ui_main.h"
 #include "http_handler.h"
 #include "ui_chart_style.h"
+#include "ui_thermostat_glow.h"
 
 static lv_obj_t *lbl_indoor;
 static lv_obj_t *lbl_outdoor;
 static lv_obj_t *lbl_target;
 static lv_obj_t *arc_target;
+static ThermostatGlow climate_glow;
 static lv_obj_t *btn_temp_minus = nullptr;
 static lv_obj_t *btn_temp_plus = nullptr;
 static lv_obj_t *lbl_btn_temp_minus = nullptr;
@@ -50,14 +52,16 @@ static void open_diagnostics(lv_event_t *) {
         return;
     }
     // Opaque modal avoids the large opacity buffers used by translucent full-screen containers.
+    const lv_coord_t panel_w = UiLayout::is_widescreen ? 760 : 456;
+    const lv_coord_t card_w = (panel_w - 32) / 2;
     diagnostics_overlay = lv_obj_create(lv_layer_top());
     lv_obj_remove_style_all(diagnostics_overlay);
-    lv_obj_set_size(diagnostics_overlay, 480, 480); lv_obj_set_pos(diagnostics_overlay, 0, 0);
+    lv_obj_set_size(diagnostics_overlay, UiLayout::screen_width, UiLayout::screen_height); lv_obj_set_pos(diagnostics_overlay, 0, 0);
     lv_obj_set_style_bg_color(diagnostics_overlay, ui_theme_bg(), 0);
     lv_obj_set_style_bg_opa(diagnostics_overlay, LV_OPA_COVER, 0);
     lv_obj_clear_flag(diagnostics_overlay, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(diagnostics_overlay, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *panel = ui_create_card(diagnostics_overlay, 456, 440);
+    lv_obj_t *panel = ui_create_card(diagnostics_overlay, panel_w, 440);
     lv_obj_center(panel); lv_obj_set_style_pad_all(panel, 0, 0);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_t *back = lv_btn_create(panel);
@@ -66,21 +70,21 @@ static void open_diagnostics(lv_event_t *) {
     lv_obj_add_event_cb(back, close_diagnostics, LV_EVENT_CLICKED, nullptr);
     lv_obj_t *caption = lv_label_create(back); lv_label_set_text(caption, LV_SYMBOL_LEFT " Zurück");
     lv_obj_set_style_text_font(caption, &lv_font_montserrat_14, 0); lv_obj_center(caption);
-    diagnostic_label(panel, "Autoterm Diagnose", 134, 25, 310, &lv_font_montserrat_18);
-    diagnostics_status = diagnostic_label(panel, "Warte auf Daten...", 16, 70, 424, &lv_font_montserrat_16);
+    diagnostic_label(panel, "Autoterm Diagnose", 134, 25, panel_w - 150, &lv_font_montserrat_18);
+    diagnostics_status = diagnostic_label(panel, "Warte auf Daten...", 16, 70, panel_w - 32, &lv_font_montserrat_16);
     lv_obj_set_height(diagnostics_status, 44);
     const char *names[] = {"Spannung", "Lüfterdrehzahl", "Kraftstoffpumpe", "Heizgerätetemperatur"};
     for (int i = 0; i < 4; ++i) {
-        lv_obj_t *card = ui_create_card(panel, 212, 84);
-        lv_obj_set_pos(card, 12 + (i % 2) * 220, 124 + (i / 2) * 96);
+        lv_obj_t *card = ui_create_card(panel, card_w, 84);
+        lv_obj_set_pos(card, 12 + (i % 2) * (card_w + 8), 124 + (i / 2) * 96);
         lv_obj_set_style_pad_all(card, 0, 0);
-        diagnostic_label(card, names[i], 10, 10, 192, &lv_font_montserrat_14);
-        diagnostics_values[i] = diagnostic_label(card, "--", 10, 39, 192, &lv_font_montserrat_24);
+        diagnostic_label(card, names[i], 10, 10, card_w - 20, &lv_font_montserrat_14);
+        diagnostics_values[i] = diagnostic_label(card, "--", 10, 39, card_w - 20, &lv_font_montserrat_24);
         lv_obj_set_style_text_color(diagnostics_values[i], ui_theme_primary(), 0);
     }
-    diagnostics_error = diagnostic_label(panel, "", 16, 320, 424, &lv_font_montserrat_14);
+    diagnostics_error = diagnostic_label(panel, "", 16, 320, panel_w - 32, &lv_font_montserrat_14);
     lv_obj_set_height(diagnostics_error, 48);
-    diagnostics_notice = diagnostic_label(panel, "", 16, 380, 424, &lv_font_montserrat_12);
+    diagnostics_notice = diagnostic_label(panel, "", 16, 380, panel_w - 32, &lv_font_montserrat_12);
     update_diagnostics();
 }
 
@@ -195,6 +199,31 @@ static void update_arc_color(lv_obj_t *arc) {
     lv_obj_set_style_border_width(arc, 4, LV_PART_KNOB);
 }
 
+static void update_thermostat_glow() {
+    if (!state.heating_on) {
+        climate_glow.update(false, lv_color_hex(UI_COLOR_DANGER));
+        return;
+    }
+    if (!is_webasto_heater(state.heater_type) && state.heater_vent_mode) {
+        climate_glow.update(true, lv_color_hex(UI_COLOR_PRIMARY), 96);
+    } else {
+        // Warm Home-Assistant-style red-orange radial glow in the thermostat center
+        lv_color_t warm_glow = lv_color_mix(lv_color_hex(UI_COLOR_DANGER), lv_color_hex(0xff6b2b), 165);
+        climate_glow.update(true, warm_glow, 118);
+    }
+}
+
+static void style_start_stop_btn(bool on) {
+    if (!btn_start_stop || !lbl_btn_start_stop) return;
+    lv_color_t base = lv_color_hex(on ? UI_COLOR_DANGER : UI_COLOR_SUCCESS);
+    lv_color_t border = lv_color_hex(on ? 0xf87171 : 0x34d399);
+    lv_obj_set_style_bg_color(btn_start_stop, base, 0);
+    lv_obj_set_style_bg_grad_dir(btn_start_stop, LV_GRAD_DIR_NONE, 0);
+    lv_obj_set_style_border_color(btn_start_stop, border, 0);
+    lv_obj_set_style_text_color(lbl_btn_start_stop, ui_theme_btn_active_text(), 0);
+    ui_label_set_text_if_changed(lbl_btn_start_stop, on ? "Stop" : "Start");
+}
+
 static void update_diagnostics_access() {
     const bool supported = state.heater_type == HEATER_TYPE_AUTOTERM;
     if (btn_diagnostics) {
@@ -217,16 +246,8 @@ static void update_ui_from_mode() {
         lv_arc_set_value(arc_target, t);
         lv_label_set_text_fmt(lbl_target, "Ziel: %d C", t);
         update_arc_color(arc_target);
-
-        if (state.heating_on) {
-            lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_DANGER), 0);
-            lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0xf87171), 0);
-            ui_label_set_text_if_changed(lbl_btn_start_stop, "Stop");
-        } else {
-            lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_SUCCESS), 0);
-            lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0x34d399), 0);
-            ui_label_set_text_if_changed(lbl_btn_start_stop, "Start");
-        }
+        update_thermostat_glow();
+        style_start_stop_btn(state.heating_on);
         return;
     }
 
@@ -253,16 +274,8 @@ static void update_ui_from_mode() {
         lv_label_set_text_fmt(lbl_target, "Ziel: %d C", t);
     }
     update_arc_color(arc_target);
-    
-    if (state.heating_on) {
-        lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_DANGER), 0);
-        lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0xf87171), 0);
-        ui_label_set_text_if_changed(lbl_btn_start_stop, "Stop");
-    } else {
-        lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_SUCCESS), 0);
-        lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0x34d399), 0);
-        ui_label_set_text_if_changed(lbl_btn_start_stop, "Start");
-    }
+    update_thermostat_glow();
+    style_start_stop_btn(state.heating_on);
 }
 
 static void dd_mode_event_cb(lv_event_t * e) {
@@ -464,15 +477,8 @@ void ui_update_climate_tab() {
             last_heating_state = (int)state.heating_on;
         } else if ((int)state.heating_on != last_heating_state) {
             last_heating_state = (int)state.heating_on;
-            if (state.heating_on) {
-                lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_DANGER), 0);
-                lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0xf87171), 0);
-                ui_label_set_text_if_changed(lbl_btn_start_stop, "Stop");
-            } else {
-                lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_SUCCESS), 0);
-                lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0x34d399), 0);
-                ui_label_set_text_if_changed(lbl_btn_start_stop, "Start");
-            }
+            update_thermostat_glow();
+            style_start_stop_btn(state.heating_on);
         }
         return;
     }
@@ -500,21 +506,15 @@ void ui_update_climate_tab() {
     } else {
         if ((int)state.heating_on != last_heating_state) {
             last_heating_state = (int)state.heating_on;
-            if (state.heating_on) {
-                lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_DANGER), 0);
-                lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0xf87171), 0);
-                ui_label_set_text_if_changed(lbl_btn_start_stop, "Stop");
-            } else {
-                lv_obj_set_style_bg_color(btn_start_stop, lv_color_hex(UI_COLOR_SUCCESS), 0);
-                lv_obj_set_style_border_color(btn_start_stop, lv_color_hex(0x34d399), 0);
-                ui_label_set_text_if_changed(lbl_btn_start_stop, "Start");
-            }
+            update_thermostat_glow();
+            style_start_stop_btn(state.heating_on);
         }
     }
 }
 
 void ui_climate_reset() {
     close_diagnostics(nullptr);
+    climate_glow.reset();
     lbl_indoor = nullptr;
     lbl_outdoor = nullptr;
     lbl_target = nullptr;
@@ -540,12 +540,13 @@ void ui_build_climate(lv_obj_t *parent) {
     lv_obj_clear_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
 
     // ==========================================
-    // 1. Top Row: Outdoor Temp (Left) & Mode Dropdown (Right)
+    // 1. Outdoor Temp & Mode Dropdown (Top Row on 4" / Right Cockpit on 7")
     // ==========================================
-    // Left Badge: Outdoor Temp (as user liked before)
-    lv_obj_t *card_out = ui_create_card(parent, 150, 58);
-    lv_obj_align(card_out, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_set_style_pad_all(card_out, 8, 0);
+    const bool wide = UiLayout::is_widescreen;
+    lv_obj_t *card_out = ui_create_card(parent, wide ? 312 : 150, wide ? 74 : 58);
+    if (wide) lv_obj_align(card_out, LV_ALIGN_TOP_RIGHT, 0, 20);
+    else      lv_obj_align(card_out, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_pad_all(card_out, wide ? 12 : 8, 0);
     
     lv_obj_t *l_out_sub = lv_label_create(card_out);
     lv_label_set_text_fmt(l_out_sub, "%s Außen", LV_SYMBOL_HOME);
@@ -555,23 +556,24 @@ void ui_build_climate(lv_obj_t *parent) {
 
     lbl_outdoor = lv_label_create(card_out);
     lv_label_set_text(lbl_outdoor, "--.- C");
-    lv_obj_set_style_text_font(lbl_outdoor, &lv_font_montserrat_20, 0);
+    lv_obj_set_style_text_font(lbl_outdoor, wide ? &lv_font_montserrat_24 : &lv_font_montserrat_20, 0);
     lv_obj_set_style_text_color(lbl_outdoor, ui_theme_text(), 0);
     lv_obj_align(lbl_outdoor, LV_ALIGN_BOTTOM_LEFT, 4, -2);
 
-    // Right: Mode Dropdown
+    // Mode Dropdown
     dd_mode = lv_dropdown_create(parent);
     lv_dropdown_set_options(dd_mode, "Heizen (Temp)\nHeizen (Stufe)\nLueften");
-    lv_obj_set_size(dd_mode, 190, 58);
-    lv_obj_align(dd_mode, LV_ALIGN_TOP_RIGHT, 0, 0);
-    lv_obj_set_style_radius(dd_mode, 14, 0);
-    lv_obj_set_style_bg_color(dd_mode, ui_theme_card(), 0);
+    lv_obj_set_size(dd_mode, wide ? 312 : 190, wide ? 64 : 58);
+    if (wide) lv_obj_align(dd_mode, LV_ALIGN_TOP_RIGHT, 0, 114);
+    else      lv_obj_align(dd_mode, LV_ALIGN_TOP_RIGHT, 0, 0);
+    lv_obj_set_style_radius(dd_mode, ui_radius_button(), 0);
+    ui_apply_card_surface(dd_mode, 0);
     lv_obj_set_style_border_color(dd_mode, ui_theme_border(), 0);
-    lv_obj_set_style_border_width(dd_mode, 1, 0);
+    lv_obj_set_style_border_width(dd_mode, ui_border_width(), 0);
     lv_obj_set_style_text_color(dd_mode, ui_theme_text(), 0);
     lv_obj_set_style_text_font(dd_mode, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_pad_top(dd_mode, 19, LV_PART_MAIN);
-    lv_obj_set_style_pad_bottom(dd_mode, 19, LV_PART_MAIN);
+    lv_obj_set_style_pad_top(dd_mode, wide ? 22 : 19, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(dd_mode, wide ? 22 : 19, LV_PART_MAIN);
     lv_obj_set_style_pad_left(dd_mode, 14, LV_PART_MAIN);
     lv_obj_set_style_pad_right(dd_mode, 36, LV_PART_MAIN);
     lv_obj_set_style_shadow_width(dd_mode, 0, 0);
@@ -583,9 +585,10 @@ void ui_build_climate(lv_obj_t *parent) {
     lv_obj_set_style_border_color(list, ui_theme_border(), 0);
     lv_obj_add_event_cb(dd_mode, dd_mode_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
 
-    // Right: Webasto Telemetry Card (shown when Webasto is active)
-    card_webasto = ui_create_card(parent, 190, 58);
-    lv_obj_align(card_webasto, LV_ALIGN_TOP_RIGHT, 0, 0);
+    // Webasto Telemetry Card (shown when Webasto is active)
+    card_webasto = ui_create_card(parent, wide ? 312 : 190, wide ? 64 : 58);
+    if (wide) lv_obj_align(card_webasto, LV_ALIGN_TOP_RIGHT, 0, 114);
+    else      lv_obj_align(card_webasto, LV_ALIGN_TOP_RIGHT, 0, 0);
     lv_obj_set_style_pad_all(card_webasto, 8, 0);
 
     lbl_webasto_temp = lv_label_create(card_webasto);
@@ -613,7 +616,8 @@ void ui_build_climate(lv_obj_t *parent) {
     // ==========================================
     arc_target = lv_arc_create(parent);
     lv_obj_set_size(arc_target, 230, 230);
-    lv_obj_align(arc_target, LV_ALIGN_TOP_MID, 0, 56);
+    if (wide) lv_obj_align(arc_target, LV_ALIGN_TOP_LEFT, 95, 44);
+    else      lv_obj_align(arc_target, LV_ALIGN_TOP_MID, 0, 56);
     
     lv_obj_set_style_arc_width(arc_target, 16, LV_PART_MAIN);
     lv_obj_set_style_arc_color(arc_target, ui_theme_track(), LV_PART_MAIN);
@@ -627,13 +631,16 @@ void ui_build_climate(lv_obj_t *parent) {
     lv_obj_add_event_cb(arc_target, arc_target_event_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(arc_target, arc_target_event_cb, LV_EVENT_RELEASED, NULL);
 
+    // Subtle Home-Assistant-style radial glow centered behind the thermostat arc
+    climate_glow.attach(parent, arc_target);
+
     // Minus Button (Left of Arc)
     btn_temp_minus = lv_btn_create(parent);
     lv_obj_set_size(btn_temp_minus, 52, 52);
     lv_obj_set_style_radius(btn_temp_minus, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(btn_temp_minus, ui_theme_card(), 0);
+    ui_apply_card_surface(btn_temp_minus, 0);
     lv_obj_set_style_border_color(btn_temp_minus, ui_theme_border(), 0);
-    lv_obj_set_style_border_width(btn_temp_minus, 1, 0);
+    lv_obj_set_style_border_width(btn_temp_minus, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_temp_minus, 0, 0);
     lv_obj_align_to(btn_temp_minus, arc_target, LV_ALIGN_OUT_LEFT_MID, -18, 0);
     lv_obj_add_event_cb(btn_temp_minus, btn_temp_adjust_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
@@ -648,9 +655,9 @@ void ui_build_climate(lv_obj_t *parent) {
     btn_temp_plus = lv_btn_create(parent);
     lv_obj_set_size(btn_temp_plus, 52, 52);
     lv_obj_set_style_radius(btn_temp_plus, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(btn_temp_plus, ui_theme_card(), 0);
+    ui_apply_card_surface(btn_temp_plus, 0);
     lv_obj_set_style_border_color(btn_temp_plus, ui_theme_border(), 0);
-    lv_obj_set_style_border_width(btn_temp_plus, 1, 0);
+    lv_obj_set_style_border_width(btn_temp_plus, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_temp_plus, 0, 0);
     lv_obj_align_to(btn_temp_plus, arc_target, LV_ALIGN_OUT_RIGHT_MID, 18, 0);
     lv_obj_add_event_cb(btn_temp_plus, btn_temp_adjust_event_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
@@ -698,13 +705,14 @@ void ui_build_climate(lv_obj_t *parent) {
     update_status_label();
 
     // ==========================================
-    // 3. Controls (Bottom Row: Centered Start/Stop Button)
+    // 3. Controls (Bottom Row on 4" / Right Cockpit on 7")
     // ==========================================
     btn_start_stop = lv_btn_create(parent);
-    lv_obj_set_size(btn_start_stop, 260, 54);
-    lv_obj_align(btn_start_stop, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_radius(btn_start_stop, 14, 0);
-    lv_obj_set_style_border_width(btn_start_stop, 1, 0);
+    lv_obj_set_size(btn_start_stop, wide ? 246 : 260, wide ? 60 : 54);
+    if (wide) lv_obj_align(btn_start_stop, LV_ALIGN_TOP_RIGHT, -66, 224);
+    else      lv_obj_align(btn_start_stop, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_radius(btn_start_stop, ui_radius_button(), 0);
+    lv_obj_set_style_border_width(btn_start_stop, ui_border_width(), 0);
     lv_obj_set_style_shadow_width(btn_start_stop, 0, 0);
     lv_obj_add_event_cb(btn_start_stop, btn_start_stop_event_cb, LV_EVENT_CLICKED, NULL);
     
@@ -716,7 +724,7 @@ void ui_build_climate(lv_obj_t *parent) {
     // Read-only diagnosis, directly beside the Start/Stop control.
     btn_diagnostics = lv_btn_create(parent);
     lv_obj_t *diagnosis = btn_diagnostics;
-    lv_obj_set_size(diagnosis, 54, 54);
+    lv_obj_set_size(diagnosis, 54, wide ? 60 : 54);
     lv_obj_align_to(diagnosis, btn_start_stop, LV_ALIGN_OUT_RIGHT_MID, 12, 0);
     ui_chart_button_style(diagnosis, false);
     lv_obj_set_style_radius(diagnosis, ui_radius_button(), 0); lv_obj_set_style_pad_all(diagnosis, 0, 0);
